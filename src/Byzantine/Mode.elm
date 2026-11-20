@@ -41,6 +41,7 @@ type Mode
     = AuthenticOne_Ke_Papadic
     | AuthenticOne_Pa_Eirmologic
     | AuthenticOne_Pa_Sticheraric
+    | AuthenticOne_Pa_Papadic
     | AuthenticTwo_Di
     | AuthenticThree_Ga_Eirmologic
     | AuthenticThree_Ga_Papadic
@@ -77,6 +78,9 @@ toString mode =
 
         AuthenticOne_Pa_Sticheraric ->
             "Lower Mode One, Sticheraric"
+
+        AuthenticOne_Pa_Papadic ->
+            "Lower Mode One, Papadic"
 
         AuthenticTwo_Di ->
             "Authentic Mode Two, Soft Chromatic"
@@ -147,6 +151,7 @@ all =
     [ AuthenticOne_Ke_Papadic
     , AuthenticOne_Pa_Eirmologic
     , AuthenticOne_Pa_Sticheraric
+    , AuthenticOne_Pa_Papadic
     , AuthenticTwo_Di
     , AuthenticThree_Ga_Eirmologic
     , AuthenticThree_Ga_Papadic
@@ -186,6 +191,9 @@ data mode =
 
         AuthenticOne_Pa_Sticheraric ->
             authenticOne_Pa_Sticheraric
+
+        AuthenticOne_Pa_Papadic ->
+            authenticOne_Pa_Papadic
 
         AuthenticTwo_Di ->
             authenticTwo_Di
@@ -477,10 +485,43 @@ authenticOne_Pa_Sticheraric =
     , recitingTone = Pa
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Bou, accidentals = [ Flat4, Sharp2, Sharp4 ] }
             , { degree = Di, accidentals = [ Flat2, Flat4, Flat6 ] }
             , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, accidentals = [ Flat4 ] }
+            , { degree = Zo, accidentals = [ Flat4 ] }
+            , { degree = KE, accidentals = [ Flat2 ] }
+            ]
+    }
+
+
+authenticOne_Pa_Papadic : ModeData
+authenticOne_Pa_Papadic =
+    { classification = Authentic ModeOne
+    , genres = [ Papadic ]
+    , signatures = [ Signature.authenticOnePa ]
+    , scale = SoftDiatonic
+    , dominantTones =
+        { base = Pa
+        , cadencePoints =
+            { final = Pa
+            , complete = [ Pa, Ke ]
+            , medial = []
+            , incomplete = [ Pa, Ga, Di, Ke ]
+            }
+        , nonCadentialFoci = []
+        }
+    , isonOptions = [ Pa, DI ]
+    , range = { start = DI, end = Pa_ }
+    , recitingTone = Pa
+    , possibleInflections =
+        inflections
+            [ { degree = Bou, accidentals = [ Flat4, Sharp2, Sharp4 ] }
+            , { degree = Di, accidentals = [ Flat2, Flat4, Flat6 ] }
+            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, accidentals = [ Flat4 ] }
+            , { degree = Zo, accidentals = [ Flat4 ] }
+            , { degree = KE, accidentals = [ Flat2 ] }
             ]
     }
 
