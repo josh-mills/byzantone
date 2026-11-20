@@ -1076,19 +1076,29 @@ wouldInflectWithoutInversion modeSettings appliedAccidentals accidental degree =
             (Pitch.position scale inflectedPitch)
 
 
+{-| Selects the degree with a letter shortcut. While an ison is being selected,
+this chooses the ison, but only if the degree is eligible (see
+`PitchSpaceData.isEligibleIson`). As with clicking, an ineligible degree cancels
+the selection, keeping the existing ison if there is one, and the key is then
+handled as it would be outside of ison selection.
+-}
 setAndFocus : Model -> Degree -> ( Model, Cmd Msg )
 setAndFocus model degree =
-    ( case model.pitchState.ison of
+    let
+        modelAfterCancel =
+            cancelIneligibleIsonSelection model degree
+    in
+    ( case modelAfterCancel.pitchState.ison of
         PitchState.SelectingIson _ ->
             updatePitchState
                 (\pitchState -> { pitchState | ison = PitchState.Selected degree })
-                model
+                modelAfterCancel
                 |> resetPitchSpaceData
 
         _ ->
             let
                 accidentalsWithoutPrevious =
-                    accidentalsBeforeMovingTo (Just degree) model.pitchState
+                    accidentalsBeforeMovingTo (Just degree) modelAfterCancel.pitchState
             in
             updatePitchState
                 (\pitchState ->
@@ -1096,13 +1106,13 @@ setAndFocus model degree =
                         | currentDegree = Just degree
                         , proposedAccidental = NoProposedAccidental
                         , appliedAccidentals =
-                            applyProposedAccidentalToMovedDegree model.modeSettings
+                            applyProposedAccidentalToMovedDegree modelAfterCancel.modeSettings
                                 accidentalsWithoutPrevious
                                 pitchState.proposedAccidental
                                 degree
                     }
                 )
-                model
+                modelAfterCancel
                 |> resetPitchSpaceData
     , Degree.toString degree |> (++) "p_" |> Dom.focus |> Task.attempt DomResult
     )
