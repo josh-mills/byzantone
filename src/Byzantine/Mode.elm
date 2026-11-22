@@ -480,7 +480,7 @@ authenticOne_Pa_Sticheraric =
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Pa, DI ]
+    , isonOptions = [ Pa, Zo, DI ]
     , range = { start = DI, end = Pa_ }
     , recitingTone = Pa
     , possibleInflections =
@@ -490,7 +490,7 @@ authenticOne_Pa_Sticheraric =
             , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, accidentals = [ Flat4 ] }
             , { degree = Zo, accidentals = [ Flat4 ] }
-            , { degree = KE, accidentals = [ Flat2 ] }
+            , { degree = KE, accidentals = [ Flat2, Sharp4 ] }
             ]
     }
 
@@ -511,7 +511,7 @@ authenticOne_Pa_Papadic =
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Pa, DI ]
+    , isonOptions = [ Pa, Zo, DI ]
     , range = { start = DI, end = Pa_ }
     , recitingTone = Pa
     , possibleInflections =
@@ -521,7 +521,7 @@ authenticOne_Pa_Papadic =
             , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, accidentals = [ Flat4 ] }
             , { degree = Zo, accidentals = [ Flat4 ] }
-            , { degree = KE, accidentals = [ Flat2 ] }
+            , { degree = KE, accidentals = [ Flat2, Sharp4 ] }
             ]
     }
 
@@ -722,7 +722,7 @@ authenticFour_Di_Agia =
         , nonCadentialFoci = [ Pa_ ]
         }
     , isonOptions = [ Di, Pa ]
-    , range = { start = Zo, end = Pa_ }
+    , range = { start = Zo, end = Bou_ }
     , recitingTone = Zo_
     , possibleInflections =
         inflections
@@ -730,6 +730,7 @@ authenticFour_Di_Agia =
             , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, accidentals = [ Flat4, Flat2, Sharp2, Sharp4 ] }
             , { degree = Ni_, accidentals = [ Sharp4, Sharp6 ] }
+            , { degree = Bou_, accidentals = [ Sharp2 ] }
             ]
     }
 
@@ -738,14 +739,6 @@ authenticFour_Di_Agia =
 sticheraric lower first mode (Ananes), eirmologic medial fourth (Legetos), and
 authentic fourth (Agia). All three sets of melodic attractions apply. Final
 endings are on Bou; reciting tone is Pa.
-
-  - TODO: `possibleInflections` were inferred from the constituent modes, since
-    the wiki defers with "See the other modes. They basically all apply." Verify
-    against repertoire examples.
-  - TODO: `base = Bou` reflects that Bou is the final, but Pa drives the
-    reciting character. Whether the "base" should be Bou (final) or Pa
-    (functional tonal center) may need revisiting when the model is extended.
-
 -}
 authenticFour_Pa_Sticheraric : ModeData
 authenticFour_Pa_Sticheraric =
@@ -754,7 +747,7 @@ authenticFour_Pa_Sticheraric =
     , signatures = [ Signature.paramedialFourPa ]
     , scale = SoftDiatonic
     , dominantTones =
-        { base = Bou
+        { base = Pa
         , cadencePoints =
             { final = Bou
             , complete = [ Bou, Di, Pa ]
@@ -769,8 +762,10 @@ authenticFour_Pa_Sticheraric =
     , possibleInflections =
         inflections
             [ { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ke, accidentals = [ Flat2, Sharp4 ] }
+            , { degree = Bou, accidentals = [ Sharp2 ] }
+            , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Di, accidentals = [ Flat2, Flat4 ] }
+            , { degree = Ke, accidentals = [ Flat2, Sharp2, Sharp4 ] }
             , { degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }
             ]
     }
