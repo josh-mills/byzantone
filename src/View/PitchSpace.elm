@@ -931,6 +931,10 @@ viewAccidentalButton isEnabled currentProposedAccidental buttonProposedAccidenta
 
         buttonContent =
             case buttonProposedAccidental of
+                Apply ((Accidental.Permanent Accidental.Ajem) as accidental) ->
+                    span [ class "relative top-[0.33em]" ]
+                        [ ByzHtmlAccidental.view ByzHtmlAccidental.InheritColor accidental ]
+
                 Apply accidental ->
                     ByzHtmlAccidental.view ByzHtmlAccidental.InheritColor accidental
 
