@@ -324,7 +324,8 @@ type alias Inflection =
 
 {-| Can the accidental be applied to the degree within the mode? The accidental
 must be one of the mode's possible inflections for that degree, and it must also
-be a valid inflection within the mode's scale.
+be a valid inflection within the mode's scale. A permanent accidental is not
+listed among a mode's inflections, so only the scale decides it.
 -}
 isValidInflection : Mode -> Accidental -> Degree -> Bool
 isValidInflection mode accidental degree =
@@ -333,20 +334,15 @@ isValidInflection mode accidental degree =
             data mode
     in
     PitchPosition.isValidInflection modeData.scale accidental degree
-        && (DegreeDataDict.get degree modeData.possibleInflections
-                |> Maybe.map (\inflection -> isAttractionOf accidental inflection.attractions)
-                |> Maybe.withDefault False
+        && (case accidental of
+                Permanent _ ->
+                    True
+
+                Transient attraction ->
+                    DegreeDataDict.get degree modeData.possibleInflections
+                        |> Maybe.map (\inflection -> List.member attraction inflection.attractions)
+                        |> Maybe.withDefault False
            )
-
-
-isAttractionOf : Accidental -> List Attraction -> Bool
-isAttractionOf accidental attractions =
-    case accidental of
-        Permanent _ ->
-            False
-
-        Transient attraction ->
-            List.member attraction attractions
 
 
 {-| Every accidental that appears among the mode's possible inflections at any

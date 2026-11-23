@@ -343,24 +343,32 @@ handleSelectPitch maybePitch maybeMovement model =
 
 
 {-| Updates accidental dictionary when pitch selection changes.
-Clears old pitch accidental and sets new one if provided.
+Clears old pitch accidental and sets new one if provided. A permanent accidental
+persists, unless the new pitch carries an accidental of its own.
 -}
 updateAppliedAccidentals : Maybe Pitch -> PitchState -> DegreeDataDict (Maybe Accidental)
 updateAppliedAccidentals maybePitch pitchState =
     case ( maybePitch, pitchState.currentDegree ) of
         ( Just newPitch, Just currentDegree ) ->
             pitchState.appliedAccidentals
-                |> DegreeDataDict.set (Pitch.unwrapDegree newPitch)
-                    (Pitch.unwrapAccidental newPitch)
-                |> DegreeDataDict.set currentDegree Nothing
+                |> setPitchAccidental newPitch
+                |> PitchState.clearTransientAccidental currentDegree
 
         ( Just newPitch, Nothing ) ->
-            DegreeDataDict.set (Pitch.unwrapDegree newPitch)
-                (Pitch.unwrapAccidental newPitch)
-                pitchState.appliedAccidentals
+            setPitchAccidental newPitch pitchState.appliedAccidentals
 
         ( Nothing, _ ) ->
             pitchState.appliedAccidentals
+
+
+setPitchAccidental : Pitch -> DegreeDataDict (Maybe Accidental) -> DegreeDataDict (Maybe Accidental)
+setPitchAccidental pitch appliedAccidentals =
+    case Pitch.unwrapAccidental pitch of
+        Just accidental ->
+            DegreeDataDict.set (Pitch.unwrapDegree pitch) (Just accidental) appliedAccidentals
+
+        Nothing ->
+            PitchState.clearTransientAccidental (Pitch.unwrapDegree pitch) appliedAccidentals
 
 
 determineProposedMovement : Maybe Pitch -> Maybe Movement -> Model -> Movement
@@ -619,8 +627,7 @@ handlePitchButtonClick model degree =
                             { pitchState
                                 | ison = Selected degree
                                 , appliedAccidentals =
-                                    DegreeDataDict.set degree
-                                        Nothing
+                                    PitchState.clearTransientAccidental degree
                                         pitchState.appliedAccidentals
                                 , proposedAccidental = NoProposedAccidental
                             }
@@ -660,8 +667,7 @@ handlePitchButtonClick model degree =
                         ( SelectingIson _, _, _ ) ->
                             ( Selected degree
                             , model.pitchState.currentDegree
-                            , DegreeDataDict.set degree
-                                Nothing
+                            , PitchState.clearTransientAccidental degree
                                 model.pitchState.appliedAccidentals
                             )
 
@@ -685,8 +691,7 @@ handlePitchButtonClick model degree =
                         ( ison, NoProposedAccidental, True ) ->
                             ( ison
                             , Nothing
-                            , DegreeDataDict.set degree
-                                Nothing
+                            , PitchState.clearTransientAccidental degree
                                 model.pitchState.appliedAccidentals
                             )
 
@@ -730,14 +735,6 @@ applyAccidentalWithValidation modeSettings { pitchPositions } pitchState degree 
     case pitchState.proposedAccidental of
         Apply accidental ->
             let
-                isValidInflection =
-                    case ModeSettings.mode modeSettings of
-                        Just mode ->
-                            Mode.isValidInflection mode accidental degree
-
-                        Nothing ->
-                            PitchPosition.isValidInflection (ModeSettings.scale modeSettings) accidental degree
-
                 positonWithInflection =
                     PitchPosition.inflect (DegreeDataDict.get degree pitchPositions) accidental
 
@@ -750,7 +747,7 @@ applyAccidentalWithValidation modeSettings { pitchPositions } pitchState degree 
                         { below = neighborPosition -1, above = neighborPosition 1 }
                         positonWithInflection
             in
-            if isValidInflection && wouldNotBeInversion then
+            if ModeSettings.isValidInflection modeSettings accidental degree && wouldNotBeInversion then
                 DegreeDataDict.set degree (Just accidental) pitchState.appliedAccidentals
 
             else
@@ -760,20 +757,14 @@ applyAccidentalWithValidation modeSettings { pitchPositions } pitchState degree 
             DegreeDataDict.set degree Nothing pitchState.appliedAccidentals
 
         NoProposedAccidental ->
-            if Maybe.isJust (DegreeDataDict.get degree pitchState.appliedAccidentals) then
-                DegreeDataDict.set degree Nothing pitchState.appliedAccidentals
-
-            else
-                pitchState.appliedAccidentals
+            PitchState.clearTransientAccidental degree pitchState.appliedAccidentals
 
 
 clearCurrentDegreeAccidental : Maybe Degree -> DegreeDataDict (Maybe Accidental) -> DegreeDataDict (Maybe Accidental)
 clearCurrentDegreeAccidental currentDegree appliedAccidentals =
     case currentDegree of
         Just degree ->
-            DegreeDataDict.set degree
-                Nothing
-                appliedAccidentals
+            PitchState.clearTransientAccidental degree appliedAccidentals
 
         Nothing ->
             appliedAccidentals
@@ -1000,8 +991,9 @@ moveAndFocus model interval =
 
 
 {-| The applied accidentals once the current degree has been left for the target
-degree: the current degree's accidental is cleared, unless the target is the
-current degree itself (e.g., a move of zero steps), which keeps it.
+degree: the current degree's transient accidental is cleared (a permanent one
+persists), unless the target is the current degree itself (e.g., a move of zero
+steps), which keeps it.
 -}
 accidentalsBeforeMovingTo : Maybe Degree -> PitchState -> DegreeDataDict (Maybe Accidental)
 accidentalsBeforeMovingTo targetDegree pitchState =

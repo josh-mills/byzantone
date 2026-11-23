@@ -537,12 +537,7 @@ shouldHighlightForProposedAccidental : ModeSettings -> PitchState -> Degree -> B
 shouldHighlightForProposedAccidental modeSettings pitchState degree =
     case pitchState.proposedAccidental of
         Apply accidental ->
-            case ModeSettings.mode modeSettings of
-                Just mode ->
-                    Mode.isValidInflection mode accidental degree
-
-                Nothing ->
-                    PitchPosition.isValidInflection (ModeSettings.scale modeSettings) accidental degree
+            ModeSettings.isValidInflection modeSettings accidental degree
 
         CancelAccidental ->
             DegreeDataDict.get degree pitchState.appliedAccidentals
@@ -866,6 +861,9 @@ viewAccidentalButtons display modeSettings hasAppliedAccidentals proposedAcciden
 
         isEnabled buttonProposedAccidental =
             case buttonProposedAccidental of
+                Apply ((Accidental.Permanent _) as accidental) ->
+                    List.any (ModeSettings.isValidInflection modeSettings accidental) Degree.gamutList
+
                 Apply accidental ->
                     List.member accidental relevantAccidentals
 
@@ -899,7 +897,8 @@ viewAccidentalButtons display modeSettings hasAppliedAccidentals proposedAcciden
             ]
             (Html.legend [ class "px-1" ] [ Html.text "Accidental" ]
                 :: List.concat
-                    [ Accidental.allFlats
+                    [ [ viewButton (Apply (Accidental.Permanent Accidental.Ajem)) ]
+                    , Accidental.allFlats
                         |> List.map (viewButton << Apply)
                     , [ viewButton CancelAccidental ]
                     , Accidental.allSharps

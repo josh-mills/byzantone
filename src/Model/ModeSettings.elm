@@ -1,4 +1,4 @@
-module Model.ModeSettings exposing (ModeSettings, initialModeSettings, mode, pitchFrom, range, relevantAccidentals, scale, signature)
+module Model.ModeSettings exposing (ModeSettings, initialModeSettings, isValidInflection, mode, pitchFrom, range, relevantAccidentals, scale, signature)
 
 {-| User-controlled settings for the mode. Minimalist at present, but this will
 expand as the capability to select actual modes (beyond just a base scale) is
@@ -10,6 +10,7 @@ import Byzantine.Degree exposing (Degree(..))
 import Byzantine.Mode as Mode exposing (Mode, Range)
 import Byzantine.Mode.Signature exposing (Signature)
 import Byzantine.Pitch as Pitch exposing (Pitch)
+import Byzantine.PitchPosition as PitchPosition
 import Byzantine.Scale exposing (Scale(..))
 import ModeBuilder exposing (Selection(..))
 
@@ -94,6 +95,20 @@ relevantAccidentals modeSettings =
 
         Nothing ->
             Accidental.all
+
+
+{-| Can the accidental be applied to the degree? A selected mode decides (see
+`Mode.isValidInflection`); otherwise the scale in effect does (see
+`PitchPosition.isValidInflection`).
+-}
+isValidInflection : ModeSettings -> Accidental -> Degree -> Bool
+isValidInflection modeSettings accidental degree =
+    case mode modeSettings of
+        Just selectedMode ->
+            Mode.isValidInflection selectedMode accidental degree
+
+        Nothing ->
+            PitchPosition.isValidInflection (scale modeSettings) accidental degree
 
 
 {-| Construct a pitch for a degree with an optional accidental. If a defined mode

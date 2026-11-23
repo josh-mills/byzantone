@@ -1,5 +1,5 @@
 module Model.PitchState exposing
-    ( PitchState, initialPitchState, resetKeepingIson
+    ( PitchState, initialPitchState, resetKeepingIson, clearTransientAccidental
     , IsonStatus(..), ison
     , ProposedAccidental(..), unwrapProposedAccidental
     , currentPitch, hasAppliedAccidentals
@@ -7,7 +7,7 @@ module Model.PitchState exposing
 
 {-| User-controlled pitch state.
 
-@docs PitchState, initialPitchState, resetKeepingIson
+@docs PitchState, initialPitchState, resetKeepingIson, clearTransientAccidental
 
 @docs IsonStatus, ison
 
@@ -17,7 +17,7 @@ module Model.PitchState exposing
 
 -}
 
-import Byzantine.Accidental exposing (Accidental)
+import Byzantine.Accidental exposing (Accidental(..))
 import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.Pitch as Pitch exposing (Pitch)
 import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
@@ -45,7 +45,8 @@ initialPitchState =
 
 
 {-| Reset to the initial pitch state, but keep the current ison sounding. Used
-when changing audio modes, since the ison is independent of the mode.
+when changing audio modes, since the ison is independent of the mode. Permanent
+accidentals are kept as well, since they last until explicitly cancelled.
 
 An ison selection in progress is settled: if there is a current ison it is
 kept as `Selected`, otherwise there is no ison.
@@ -54,7 +55,17 @@ kept as `Selected`, otherwise there is no ison.
 resetKeepingIson : PitchState -> PitchState
 resetKeepingIson pitchState =
     { initialPitchState
-        | ison =
+        | appliedAccidentals =
+            DegreeDataDict.init
+                (\degree ->
+                    case DegreeDataDict.get degree pitchState.appliedAccidentals of
+                        Just (Permanent ajem) ->
+                            Just (Permanent ajem)
+
+                        _ ->
+                            Nothing
+                )
+        , ison =
             case pitchState.ison of
                 NoIson ->
                     NoIson
@@ -66,6 +77,20 @@ resetKeepingIson pitchState =
                 Selected degree ->
                     Selected degree
     }
+
+
+{-| Clear the accidental on a degree, unless it is permanent. Transient
+accidentals last for a single iteration of the pitch, but a permanent accidental
+persists until it is explicitly cancelled (with `CancelAccidental`).
+-}
+clearTransientAccidental : Degree -> DegreeDataDict (Maybe Accidental) -> DegreeDataDict (Maybe Accidental)
+clearTransientAccidental degree appliedAccidentals =
+    case DegreeDataDict.get degree appliedAccidentals of
+        Just (Permanent _) ->
+            appliedAccidentals
+
+        _ ->
+            DegreeDataDict.set degree Nothing appliedAccidentals
 
 
 {-| A `Selecting` variant for `IsonStatus` is used to indicate when a user is in

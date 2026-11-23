@@ -25,8 +25,8 @@ attractions and inflections.
 -}
 
 import Array exposing (Array)
-import Byzantine.Accidental as Accidental exposing (Accidental)
-import Byzantine.Degree as Degree exposing (Degree)
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..))
+import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Scale exposing (Scale(..))
 import Maybe.Extra
 
@@ -147,10 +147,27 @@ hardChromaticPitchPositions =
 
 {-| Given the scale, does it make sense for the proposed accidental be applied
 to the given degree? An inflected pitch cannot be at or beyond the pitch
-position of the next degree in the direction of inflection.
+position of the next degree in the direction of inflection. The ajem is further
+restricted to Ζω (`Zo` or `Zo_`) in the soft diatonic scale.
 -}
 isValidInflection : Scale -> Accidental -> Degree -> Bool
 isValidInflection scale accidental degree =
+    isAllowedFor scale accidental degree
+        && staysShortOfNaturalNeighbors scale accidental degree
+
+
+isAllowedFor : Scale -> Accidental -> Degree -> Bool
+isAllowedFor scale accidental degree =
+    case accidental of
+        Permanent Ajem ->
+            scale == SoftDiatonic && (degree == Zo || degree == Zo_)
+
+        Transient _ ->
+            True
+
+
+staysShortOfNaturalNeighbors : Scale -> Accidental -> Degree -> Bool
+staysShortOfNaturalNeighbors scale accidental degree =
     let
         naturalNeighborPosition step =
             Degree.step degree step

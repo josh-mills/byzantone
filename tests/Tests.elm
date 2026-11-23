@@ -11,9 +11,12 @@ import Byzantine.Scale as Scale exposing (Scale(..))
 import Expect
 import List.Extra
 import Maybe.Extra as Maybe
+import Model
+import Model.AudioSettings as AudioSettings
 import Model.DegreeDataDict as DegreeDataDict
-import Model.PitchState as PitchState exposing (IsonStatus(..))
+import Model.PitchState as PitchState exposing (IsonStatus(..), ProposedAccidental(..))
 import Test exposing (Test, describe, test)
+import Update exposing (Msg(..))
 
 
 degreeTests : Test
@@ -677,6 +680,111 @@ outwardEdgeFailures scale ( index, degree ) =
     outward
         |> List.filter (\accidental -> PitchPosition.isValidInflection scale accidental degree)
         |> List.map (\accidental -> Scale.name scale ++ " " ++ Degree.toString degree ++ " " ++ Accidental.toString accidental)
+
+
+permanentAccidentalPersistenceTests : Test
+permanentAccidentalPersistenceTests =
+    let
+        initialModel =
+            Model.init
+                { userAgent = "", isMobileDevice = False, hasTouchScreen = False }
+                { width = 1000, height = 800 }
+                Nothing
+                False
+
+        send msg model =
+            Update.update msg model |> Tuple.first
+
+        applyTo accidental degree =
+            send (SelectProposedAccidental (Apply accidental))
+                >> send (PitchButtonClicked degree)
+
+        appliedAt degree model =
+            DegreeDataDict.get degree model.pitchState.appliedAccidentals
+
+        ajem =
+            Permanent Ajem
+
+        withAjem =
+            applyTo ajem Zo_ initialModel
+
+        withSharp =
+            applyTo (Transient Sharp2) Pa initialModel
+    in
+    describe "permanent accidental persistence"
+        [ test "the ajem is applied" <|
+            \_ ->
+                appliedAt Zo_ withAjem
+                    |> Expect.equal (Just ajem)
+        , test "a transient accidental is cleared when moving to another degree" <|
+            \_ ->
+                send (PitchButtonClicked Bou) withSharp
+                    |> appliedAt Pa
+                    |> Expect.equal Nothing
+        , test "a permanent accidental persists when moving to another degree" <|
+            \_ ->
+                send (PitchButtonClicked Bou) withAjem
+                    |> appliedAt Zo_
+                    |> Expect.equal (Just ajem)
+        , test "a permanent accidental persists when its degree is deselected" <|
+            \_ ->
+                send (PitchButtonClicked Zo_) withAjem
+                    |> appliedAt Zo_
+                    |> Expect.equal (Just ajem)
+        , test "a permanent accidental persists when the audio mode changes" <|
+            \_ ->
+                send (SetAudioMode AudioSettings.Listen) withAjem
+                    |> appliedAt Zo_
+                    |> Expect.equal (Just ajem)
+        , test "a permanent accidental is removed by an explicit cancel" <|
+            \_ ->
+                withAjem
+                    |> send (PitchButtonClicked Bou)
+                    |> send (SelectProposedAccidental CancelAccidental)
+                    |> send (PitchButtonClicked Zo_)
+                    |> appliedAt Zo_
+                    |> Expect.equal Nothing
+        ]
+
+
+ajemInflectionTests : Test
+ajemInflectionTests =
+    let
+        ajem =
+            Permanent Ajem
+
+        validPlaces scale =
+            Degree.gamutList
+                |> List.filter (\degree -> PitchPosition.isValidInflection scale ajem degree)
+    in
+    describe "ajem inflection"
+        [ test "is valid only on Zo and Zo_ in the soft diatonic scale" <|
+            \_ ->
+                validPlaces SoftDiatonic
+                    |> Expect.equalLists [ Zo, Zo_ ]
+        , test "is not valid in any other scale" <|
+            \_ ->
+                [ HardDiatonic, SoftChromatic, HardChromatic ]
+                    |> List.concatMap validPlaces
+                    |> Expect.equalLists []
+        , test "is valid for a mode only on Zo and Zo_, when the mode uses the soft diatonic scale" <|
+            \_ ->
+                Mode.all
+                    |> List.filter
+                        (\mode ->
+                            let
+                                places =
+                                    Degree.gamutList
+                                        |> List.filter (Mode.isValidInflection mode ajem)
+                            in
+                            if (Mode.data mode).scale == SoftDiatonic then
+                                places /= [ Zo, Zo_ ]
+
+                            else
+                                not (List.isEmpty places)
+                        )
+                    |> Expect.equalLists []
+        ]
 
 
 pitchPositionTests : Test
