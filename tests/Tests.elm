@@ -299,6 +299,9 @@ modeBuilder =
                     AuthenticOne_Pa_Sticheraric :: modes |> next
 
                 Just AuthenticOne_Pa_Sticheraric ->
+                    AuthenticOne_Pa_Papadic :: modes |> next
+
+                Just AuthenticOne_Pa_Papadic ->
                     AuthenticTwo_Di :: modes |> next
 
                 Just AuthenticTwo_Di ->
