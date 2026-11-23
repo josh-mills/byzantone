@@ -45,7 +45,14 @@
 # TODO
 - [x] I need the build-by-signature path to collect the signature as it goes
 - [x] I need the two-column layout to have a min width threshold so it's a flat list (non-grid) beneath a threshold. I think lg.
-- [ ] Elements of the modal signatures are overflowing the modal on the mode info view. We'll need to clean that up.
-- [ ] Bottom three pitches need rendering fixes
-- [ ] I need to decide how to handle the range setting, particularly with regard to how this interacts with the mode-derived range.
+- [ ] Elements of the modal signatures are overflowing the modal on the mode info view. We'll need to clean that up, at least before that one comes out of dev-gating
+- [x] Bottom three pitches need rendering fixes
+- [x] I need to decide how to handle the range setting, particularly with regard to how this interacts with the mode-derived range.
+- [ ] Ajem really must be part of mvp UX.
 - [ ] I'll need to do some testing with mobile usability for modes with greater ranges.
+- [ ] Remove the dev-gating for the menu (leave the dev-gating for the mode info menu, though)
+- [ ] Examine range setting interactions
+
+## UX Enhancements
+
+- [ ] Consider a position-stable back button for the mode builder, perhaps to the left of the fieldset.
