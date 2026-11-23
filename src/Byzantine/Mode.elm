@@ -820,13 +820,13 @@ plagalOne_Pa_Sticheraric =
         { base = Pa
         , cadencePoints =
             { final = Di
-            , complete = [ Di ]
-            , medial = []
-            , incomplete = [ Ke ]
+            , complete = [ Pa ]
+            , medial = [ Pa, Di ]
+            , incomplete = [ Pa, Di, Ke ]
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Pa, Ke, Di, KE ]
+    , isonOptions = [ Pa, Ke, Di ]
     , range =
         { start = KE
         , end = Pa_
@@ -858,9 +858,9 @@ plagalOne_Pa_Papadic =
         { base = Pa
         , cadencePoints =
             { final = Pa
-            , complete = [ Di ]
-            , medial = []
-            , incomplete = [ Ga, Ke ]
+            , complete = [ Pa ]
+            , medial = [ Pa, Di ]
+            , incomplete = [ Pa, Ga, Di, Ke ]
             }
         , nonCadentialFoci = []
         }
