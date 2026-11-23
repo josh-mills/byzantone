@@ -25,7 +25,7 @@ TODO: verify signatures.
 
 -}
 
-import Byzantine.Accidental as Accidental exposing (Accidental(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Mode.Classification exposing (Classification(..), Ordinal(..))
 import Byzantine.Mode.Genre exposing (Genre(..))
@@ -318,7 +318,7 @@ context, and whether or not the inflection is discretionary or forced.
 -}
 type alias Inflection =
     { degree : Degree
-    , accidentals : List Accidental
+    , attractions : List Attraction
     }
 
 
@@ -334,9 +334,19 @@ isValidInflection mode accidental degree =
     in
     PitchPosition.isValidInflection modeData.scale accidental degree
         && (DegreeDataDict.get degree modeData.possibleInflections
-                |> Maybe.map (\inflection -> List.member accidental inflection.accidentals)
+                |> Maybe.map (\inflection -> isAttractionOf accidental inflection.attractions)
                 |> Maybe.withDefault False
            )
+
+
+isAttractionOf : Accidental -> List Attraction -> Bool
+isAttractionOf accidental attractions =
+    case accidental of
+        Permanent ->
+            False
+
+        Transient attraction ->
+            List.member attraction attractions
 
 
 {-| Every accidental that appears among the mode's possible inflections at any
@@ -351,8 +361,9 @@ relevantAccidentals mode =
     in
     Degree.gamutList
         |> List.filterMap (\degree -> DegreeDataDict.get degree possibleInflections)
-        |> List.concatMap .accidentals
+        |> List.concatMap .attractions
         |> List.Extra.unique
+        |> List.map Transient
         |> List.sortBy Accidental.moriaAdjustment
 
 
@@ -415,13 +426,13 @@ authenticOne_Ke_Papadic =
     , recitingTone = Ke
     , possibleInflections =
         inflections
-            [ { degree = Zo_, accidentals = [ Flat4, Flat2, Sharp2, Sharp4 ] }
-            , { degree = Pa_, accidentals = [ Flat2, Flat4 ] }
-            , { degree = Ni_, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
-            , { degree = Bou_, accidentals = [ Sharp2 ] }
-            , { degree = Bou, accidentals = [ Sharp2 ] }
-            , { degree = Ke, accidentals = [ Sharp4 ] }
+            [ { degree = Zo_, attractions = [ Flat4, Flat2, Sharp2, Sharp4 ] }
+            , { degree = Pa_, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ni_, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Bou_, attractions = [ Sharp2 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ke, attractions = [ Sharp4 ] }
             ]
     }
 
@@ -450,10 +461,10 @@ authenticOne_Pa_Eirmologic =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Bou, accidentals = [ Sharp2 ] }
-            , { degree = Di, accidentals = [ Flat4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Di, attractions = [ Flat4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -485,12 +496,12 @@ authenticOne_Pa_Sticheraric =
     , recitingTone = Pa
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Flat4, Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Flat2, Flat4, Flat6 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
-            , { degree = Zo, accidentals = [ Flat4 ] }
-            , { degree = KE, accidentals = [ Flat2, Sharp4 ] }
+            [ { degree = Bou, attractions = [ Flat4, Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4, Flat6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Zo, attractions = [ Flat4 ] }
+            , { degree = KE, attractions = [ Flat2, Sharp4 ] }
             ]
     }
 
@@ -516,12 +527,12 @@ authenticOne_Pa_Papadic =
     , recitingTone = Pa
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Flat4, Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Flat2, Flat4, Flat6 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
-            , { degree = Zo, accidentals = [ Flat4 ] }
-            , { degree = KE, accidentals = [ Flat2, Sharp4 ] }
+            [ { degree = Bou, attractions = [ Flat4, Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4, Flat6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Zo, attractions = [ Flat4 ] }
+            , { degree = KE, attractions = [ Flat2, Sharp4 ] }
             ]
     }
 
@@ -564,10 +575,10 @@ authenticTwo_Di =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Pa, accidentals = [ Sharp4, Sharp6 ] }
-            , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Pa, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Sharp2, Sharp4 ] }
             ]
     }
 
@@ -606,10 +617,10 @@ authenticThree_Ga_Eirmologic =
     , recitingTone = Ke
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
-            , { degree = Pa, accidentals = [ Sharp4 ] }
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Pa, attractions = [ Sharp4 ] }
             ]
     }
 
@@ -644,8 +655,8 @@ authenticThree_Ga_Papadic =
     , recitingTone = Ke
     , possibleInflections =
         inflections
-            [ { degree = Ke, accidentals = [ Sharp2 ] }
-            , { degree = Bou_, accidentals = [ Flat4 ] }
+            [ { degree = Ke, attractions = [ Sharp2 ] }
+            , { degree = Bou_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -655,7 +666,7 @@ position of Ke is context-sensitive: lowered by two units to form a true
 tetrachord with Bou when approaching a Bou cadence, or raised by four units
 when passing to a natural Zo or into an Agia phrase.
 
-  - TODO: `{ degree = Ke, accidentals = [ Flat2, Sharp4 ] }` conflates two
+  - TODO: `{ degree = Ke, attractions = [ Flat2, Sharp4 ] }` conflates two
     structurally distinct behaviors: the `Flat2` is a scale-level adjustment
     that redefines the tetrachord (not an ornamental inflection), while `Sharp4`
     is an independent ornamental attraction toward Zo. These should be modeled
@@ -683,10 +694,10 @@ authenticFour_Bou_Legetos =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Pa, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ke, accidentals = [ Flat2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Pa, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ke, attractions = [ Flat2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -699,7 +710,7 @@ is flattened by four units when Di is dominant and the phrase descends.
     a typical lower limit" but does not clarify which octave. If this refers to
     Zo\_ (index 10, just above the base Di), the range would be substantially
     narrower; expert clarification needed.
-  - TODO: `{ degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }` collapses
+  - TODO: `{ degree = Zo_, attractions = [ Flat4, Sharp2, Sharp4 ] }` collapses
     two strictly context-dependent behaviors (flat when descending to a
     Di-dominant phrase; sharp when ascending toward Ni) into a single entry.
     Context cannot be represented in the current `Inflection` model.
@@ -726,11 +737,11 @@ authenticFour_Di_Agia =
     , recitingTone = Zo_
     , possibleInflections =
         inflections
-            [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4, Flat2, Sharp2, Sharp4 ] }
-            , { degree = Ni_, accidentals = [ Sharp4, Sharp6 ] }
-            , { degree = Bou_, accidentals = [ Sharp2 ] }
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4, Flat2, Sharp2, Sharp4 ] }
+            , { degree = Ni_, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Bou_, attractions = [ Sharp2 ] }
             ]
     }
 
@@ -761,12 +772,12 @@ authenticFour_Pa_Sticheraric =
     , recitingTone = Pa
     , possibleInflections =
         inflections
-            [ { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Bou, accidentals = [ Sharp2 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Di, accidentals = [ Flat2, Flat4 ] }
-            , { degree = Ke, accidentals = [ Flat2, Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }
+            [ { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ke, attractions = [ Flat2, Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4, Sharp2, Sharp4 ] }
             ]
     }
 
@@ -796,9 +807,9 @@ authenticFour_DiBou =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Pa, accidentals = [ Sharp4, Sharp6, Sharp8 ] }
-            , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Pa, attractions = [ Sharp4, Sharp6, Sharp8 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
             ]
     }
 
@@ -834,8 +845,8 @@ plagalOne_Pa_Sticheraric =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -872,10 +883,10 @@ plagalOne_Pa_Papadic =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Sharp2 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Di, accidentals = [ Flat4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Di, attractions = [ Flat4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -904,10 +915,10 @@ plagalOne_Ke_Eirmologic =
     , recitingTone = Ke
     , possibleInflections =
         inflections
-            [ { degree = Zo_, accidentals = [ Sharp2 ] }
-            , { degree = Pa_, accidentals = [ Flat2, Flat4 ] }
-            , { degree = Ni_, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ga_, accidentals = [ Flat4 ] }
+            [ { degree = Zo_, attractions = [ Sharp2 ] }
+            , { degree = Pa_, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ni_, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -941,7 +952,7 @@ plagalOne_Pa_Pentaphone =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -981,9 +992,9 @@ plagalOne_Pa_Phrygian =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
-            , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
+            [ { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
             ]
     }
 
@@ -995,7 +1006,7 @@ minor mode. Transposition of the hard-diatonic Agia onto Pa.
 
   - TODO: `recitingTone = Di` is assumed by analogy with other plagal-first
     modes; not specified in JMB.
-  - TODO: `{ degree = Di, accidentals = [ Sharp2 ] }` is inferred from the note
+  - TODO: `{ degree = Di, attractions = [ Sharp2 ] }` is inferred from the note
     that "Ke occasionally attracts Di upwards"; the specific moria value is not
     stated in the wiki.
 
@@ -1021,8 +1032,8 @@ plagalOne_Pa_Minor =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ni, accidentals = [ Sharp6 ] }
-            , { degree = Di, accidentals = [ Sharp2 ] }
+            [ { degree = Ni, attractions = [ Sharp6 ] }
+            , { degree = Di, attractions = [ Sharp2 ] }
             ]
     }
 
@@ -1032,7 +1043,7 @@ final: Pa serves all cadence types except final endings, which resolve to Di.
 The soft-chromatic phthora may appear on the Pa–Bou–Ga trichord or Pa–Ni–Zo
 for expressive colour.
 
-  - TODO: `{ degree = Ga, accidentals = [ Flat2 ] }` is uncertain. The wiki
+  - TODO: `{ degree = Ga, attractions = [ Flat2 ] }` is uncertain. The wiki
     says the Bou–Ga interval "may sometimes be 18, not 20" moria, implying Ga
     is lowered (hence `Flat2`). But the wiki also says this degree "may sometimes
     be attracted upward even further at some cadence points", which appears
@@ -1061,8 +1072,8 @@ plagalTwo_Pa =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Ni, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Ga, accidentals = [ Flat2 ] }
+            [ { degree = Ni, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Flat2 ] }
             ]
     }
 
@@ -1093,9 +1104,9 @@ plagalTwo_Di =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Pa, accidentals = [ Sharp4, Sharp6 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-            , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Pa, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
             ]
     }
 
@@ -1165,9 +1176,9 @@ plagalThree_Ga =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
             ]
     }
 
@@ -1210,8 +1221,8 @@ plagalThree_Zo =
     , recitingTone = Ga
     , possibleInflections =
         inflections
-            [ { degree = Ke, accidentals = [ Sharp4, Sharp6 ] }
-            , { degree = Ga, accidentals = [ Sharp2 ] }
+            [ { degree = Ke, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2 ] }
             ]
     }
 
@@ -1246,9 +1257,9 @@ plagalThree_Zo_Hard =
     , recitingTone = Zo_
     , possibleInflections =
         inflections
-            [ { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Sharp4 ] }
-            , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
+            [ { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
             ]
     }
 
@@ -1279,10 +1290,10 @@ plagalFour_Ni =
     , recitingTone = Di
     , possibleInflections =
         inflections
-            [ { degree = Zo, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Zo_, accidentals = [ Flat4 ] }
+            [ { degree = Zo, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
             ]
     }
 
@@ -1319,8 +1330,8 @@ plagalFour_Ga =
     , recitingTone = Ga
     , possibleInflections =
         inflections
-            [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
-            , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
             ]
     }

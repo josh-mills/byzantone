@@ -1,5 +1,5 @@
 module Byzantine.Accidental exposing
-    ( Accidental(..), all, allFlats, allSharps
+    ( Accidental(..), Attraction(..), all, allFlats, allSharps
     , raiseWithin, lowerWithin
     , moriaAdjustment, toString, fromString
     )
@@ -7,14 +7,15 @@ module Byzantine.Accidental exposing
 {-| Accidentals: the sharps and flats that inflect a pitch, each by a number of
 moria.
 
-Data modeling gap: it may be better to create a distinction between
-permament and transient accidentals. Permament are currently treated as
-fthora in the view.
+An accidental is either `Permanent` or `Transient`. Permanent accidentals are
+currently treated as fthora in the view, but are not yet constructed or
+rendered. A transient accidental carries an `Attraction`: the sharp or flat
+that temporarily inflects a pitch.
 
 
 # Accidental
 
-@docs Accidental, all, allFlats, allSharps
+@docs Accidental, Attraction, all, allFlats, allSharps
 
 
 # Stepping
@@ -31,10 +32,18 @@ fthora in the view.
 import List.Extra
 
 
+{-| An accidental that is either `Permanent` or `Transient`, with the latter
+carrying its `Attraction`.
+-}
+type Accidental
+    = Permanent
+    | Transient Attraction
+
+
 {-| A sharp (raises a pitch) or flat (lowers a pitch), named for its size in
 moria.
 -}
-type Accidental
+type Attraction
     = Sharp2
     | Sharp4
     | Sharp6
@@ -50,21 +59,22 @@ type Accidental
 -}
 all : List Accidental
 all =
-    [ Flat8, Flat6, Flat4, Flat2, Sharp2, Sharp4, Sharp6, Sharp8 ]
+    List.map Transient
+        [ Flat8, Flat6, Flat4, Flat2, Sharp2, Sharp4, Sharp6, Sharp8 ]
 
 
 {-| Lists all flat accidentals in order from most flat to least flat.
 -}
 allFlats : List Accidental
 allFlats =
-    [ Flat8, Flat6, Flat4, Flat2 ]
+    List.map Transient [ Flat8, Flat6, Flat4, Flat2 ]
 
 
 {-| Lists all sharp accidentals in order from least sharp to most sharp.
 -}
 allSharps : List Accidental
 allSharps =
-    [ Sharp2, Sharp4, Sharp6, Sharp8 ]
+    List.map Transient [ Sharp2, Sharp4, Sharp6, Sharp8 ]
 
 
 {-| The nearest of the candidates that is higher than the given accidental,
@@ -113,6 +123,16 @@ sharps, negative for flats.
 moriaAdjustment : Accidental -> Int
 moriaAdjustment accidental =
     case accidental of
+        Permanent ->
+            0
+
+        Transient attraction ->
+            attractionMoria attraction
+
+
+attractionMoria : Attraction -> Int
+attractionMoria attraction =
+    case attraction of
         Sharp2 ->
             2
 
@@ -161,28 +181,28 @@ fromString : String -> Result String Accidental
 fromString str =
     case str of
         "+2" ->
-            Ok Sharp2
+            Ok (Transient Sharp2)
 
         "+4" ->
-            Ok Sharp4
+            Ok (Transient Sharp4)
 
         "+6" ->
-            Ok Sharp6
+            Ok (Transient Sharp6)
 
         "+8" ->
-            Ok Sharp8
+            Ok (Transient Sharp8)
 
         "-2" ->
-            Ok Flat2
+            Ok (Transient Flat2)
 
         "-4" ->
-            Ok Flat4
+            Ok (Transient Flat4)
 
         "-6" ->
-            Ok Flat6
+            Ok (Transient Flat6)
 
         "-8" ->
-            Ok Flat8
+            Ok (Transient Flat8)
 
         _ ->
             Err ("Invalid accidental: " ++ str)

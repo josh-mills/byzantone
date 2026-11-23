@@ -1,7 +1,7 @@
 module Byzantine.ByzHtml.Accidental exposing (Color(..), view)
 
-import Byzantine.Accidental exposing (Accidental(..))
-import Html exposing (Html, node)
+import Byzantine.Accidental exposing (Accidental(..), Attraction(..))
+import Html exposing (Html, node, text)
 import Html.Attributes exposing (class)
 
 
@@ -13,6 +13,16 @@ are not currently encoded here.
 -}
 view : Color -> Accidental -> Html msg
 view color accidental =
+    case accidental of
+        Permanent ->
+            text ""
+
+        Transient attraction ->
+            viewAttraction color attraction
+
+
+viewAttraction : Color -> Attraction -> Html msg
+viewAttraction color attraction =
     let
         attr =
             case color of
@@ -22,7 +32,7 @@ view color accidental =
                 Red ->
                     [ class "text-red-700" ]
     in
-    case accidental of
+    case attraction of
         Sharp2 ->
             node "x-diesis-2" attr []
 

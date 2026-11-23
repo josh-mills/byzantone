@@ -1,7 +1,7 @@
 module Tests exposing (..)
 
 import Array
-import Byzantine.Accidental as Accidental exposing (Accidental(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Mode as Mode exposing (Mode(..))
 import Byzantine.Mode.Signature as Signature
@@ -145,30 +145,33 @@ accidentalBuilder =
         next accidentals =
             case List.head accidentals of
                 Nothing ->
-                    Flat8 :: accidentals |> next
+                    Transient Flat8 :: accidentals |> next
 
-                Just Flat8 ->
-                    Flat6 :: accidentals |> next
+                Just (Transient Flat8) ->
+                    Transient Flat6 :: accidentals |> next
 
-                Just Flat6 ->
-                    Flat4 :: accidentals |> next
+                Just (Transient Flat6) ->
+                    Transient Flat4 :: accidentals |> next
 
-                Just Flat4 ->
-                    Flat2 :: accidentals |> next
+                Just (Transient Flat4) ->
+                    Transient Flat2 :: accidentals |> next
 
-                Just Flat2 ->
-                    Sharp2 :: accidentals |> next
+                Just (Transient Flat2) ->
+                    Transient Sharp2 :: accidentals |> next
 
-                Just Sharp2 ->
-                    Sharp4 :: accidentals |> next
+                Just (Transient Sharp2) ->
+                    Transient Sharp4 :: accidentals |> next
 
-                Just Sharp4 ->
-                    Sharp6 :: accidentals |> next
+                Just (Transient Sharp4) ->
+                    Transient Sharp6 :: accidentals |> next
 
-                Just Sharp6 ->
-                    Sharp8 :: accidentals |> next
+                Just (Transient Sharp6) ->
+                    Transient Sharp8 :: accidentals |> next
 
-                Just Sharp8 ->
+                Just (Transient Sharp8) ->
+                    accidentals
+
+                Just Permanent ->
                     accidentals
     in
     next [] |> List.reverse
@@ -183,32 +186,32 @@ accidentalSteppingTests =
     in
     describe "Accidental stepping"
         [ describe "over every accidental, steps one at a time without crossing natural"
-            [ stepCase "raise from natural" Accidental.raiseWithin Accidental.all Nothing (Just Sharp2)
-            , stepCase "raise Sharp2" Accidental.raiseWithin Accidental.all (Just Sharp2) (Just Sharp4)
-            , stepCase "raise Sharp6" Accidental.raiseWithin Accidental.all (Just Sharp6) (Just Sharp8)
-            , stepCase "raise Sharp8" Accidental.raiseWithin Accidental.all (Just Sharp8) Nothing
-            , stepCase "raise Flat8" Accidental.raiseWithin Accidental.all (Just Flat8) (Just Flat6)
-            , stepCase "raise Flat4" Accidental.raiseWithin Accidental.all (Just Flat4) (Just Flat2)
-            , stepCase "raise Flat2 does not cross to a sharp" Accidental.raiseWithin Accidental.all (Just Flat2) Nothing
-            , stepCase "lower from natural" Accidental.lowerWithin Accidental.all Nothing (Just Flat2)
-            , stepCase "lower Flat2" Accidental.lowerWithin Accidental.all (Just Flat2) (Just Flat4)
-            , stepCase "lower Flat6" Accidental.lowerWithin Accidental.all (Just Flat6) (Just Flat8)
-            , stepCase "lower Flat8" Accidental.lowerWithin Accidental.all (Just Flat8) Nothing
-            , stepCase "lower Sharp8" Accidental.lowerWithin Accidental.all (Just Sharp8) (Just Sharp6)
-            , stepCase "lower Sharp4" Accidental.lowerWithin Accidental.all (Just Sharp4) (Just Sharp2)
-            , stepCase "lower Sharp2 does not cross to a flat" Accidental.lowerWithin Accidental.all (Just Sharp2) Nothing
+            [ stepCase "raise from natural" Accidental.raiseWithin Accidental.all Nothing (Just (Transient Sharp2))
+            , stepCase "raise Sharp2" Accidental.raiseWithin Accidental.all (Just (Transient Sharp2)) (Just (Transient Sharp4))
+            , stepCase "raise Sharp6" Accidental.raiseWithin Accidental.all (Just (Transient Sharp6)) (Just (Transient Sharp8))
+            , stepCase "raise Sharp8" Accidental.raiseWithin Accidental.all (Just (Transient Sharp8)) Nothing
+            , stepCase "raise Flat8" Accidental.raiseWithin Accidental.all (Just (Transient Flat8)) (Just (Transient Flat6))
+            , stepCase "raise Flat4" Accidental.raiseWithin Accidental.all (Just (Transient Flat4)) (Just (Transient Flat2))
+            , stepCase "raise Flat2 does not cross to a sharp" Accidental.raiseWithin Accidental.all (Just (Transient Flat2)) Nothing
+            , stepCase "lower from natural" Accidental.lowerWithin Accidental.all Nothing (Just (Transient Flat2))
+            , stepCase "lower Flat2" Accidental.lowerWithin Accidental.all (Just (Transient Flat2)) (Just (Transient Flat4))
+            , stepCase "lower Flat6" Accidental.lowerWithin Accidental.all (Just (Transient Flat6)) (Just (Transient Flat8))
+            , stepCase "lower Flat8" Accidental.lowerWithin Accidental.all (Just (Transient Flat8)) Nothing
+            , stepCase "lower Sharp8" Accidental.lowerWithin Accidental.all (Just (Transient Sharp8)) (Just (Transient Sharp6))
+            , stepCase "lower Sharp4" Accidental.lowerWithin Accidental.all (Just (Transient Sharp4)) (Just (Transient Sharp2))
+            , stepCase "lower Sharp2 does not cross to a flat" Accidental.lowerWithin Accidental.all (Just (Transient Sharp2)) Nothing
             ]
         , describe "within a subset of candidates"
-            [ stepCase "raise from natural skips irrelevant accidentals" Accidental.raiseWithin [ Sharp4, Sharp8 ] Nothing (Just Sharp4)
-            , stepCase "raise skips over an irrelevant accidental" Accidental.raiseWithin [ Sharp4, Sharp8 ] (Just Sharp4) (Just Sharp8)
-            , stepCase "raise from an accidental that is not itself a candidate" Accidental.raiseWithin [ Sharp4, Sharp8 ] (Just Sharp6) (Just Sharp8)
-            , stepCase "raise from natural ignores flat candidates" Accidental.raiseWithin [ Flat2, Flat4 ] Nothing Nothing
-            , stepCase "raise from a flat ignores sharp candidates" Accidental.raiseWithin [ Sharp4 ] (Just Flat2) Nothing
-            , stepCase "raise picks the nearest candidate regardless of order" Accidental.raiseWithin [ Sharp6, Sharp2 ] Nothing (Just Sharp2)
-            , stepCase "lower from natural skips irrelevant accidentals" Accidental.lowerWithin [ Flat4, Flat8 ] Nothing (Just Flat4)
-            , stepCase "lower skips over an irrelevant accidental" Accidental.lowerWithin [ Flat4, Flat8 ] (Just Flat4) (Just Flat8)
-            , stepCase "lower from natural ignores sharp candidates" Accidental.lowerWithin [ Sharp2 ] Nothing Nothing
-            , stepCase "lower picks the nearest candidate regardless of order" Accidental.lowerWithin [ Flat6, Flat2 ] Nothing (Just Flat2)
+            [ stepCase "raise from natural skips irrelevant accidentals" Accidental.raiseWithin [ Transient Sharp4, Transient Sharp8 ] Nothing (Just (Transient Sharp4))
+            , stepCase "raise skips over an irrelevant accidental" Accidental.raiseWithin [ Transient Sharp4, Transient Sharp8 ] (Just (Transient Sharp4)) (Just (Transient Sharp8))
+            , stepCase "raise from an accidental that is not itself a candidate" Accidental.raiseWithin [ Transient Sharp4, Transient Sharp8 ] (Just (Transient Sharp6)) (Just (Transient Sharp8))
+            , stepCase "raise from natural ignores flat candidates" Accidental.raiseWithin [ Transient Flat2, Transient Flat4 ] Nothing Nothing
+            , stepCase "raise from a flat ignores sharp candidates" Accidental.raiseWithin [ Transient Sharp4 ] (Just (Transient Flat2)) Nothing
+            , stepCase "raise picks the nearest candidate regardless of order" Accidental.raiseWithin [ Transient Sharp6, Transient Sharp2 ] Nothing (Just (Transient Sharp2))
+            , stepCase "lower from natural skips irrelevant accidentals" Accidental.lowerWithin [ Transient Flat4, Transient Flat8 ] Nothing (Just (Transient Flat4))
+            , stepCase "lower skips over an irrelevant accidental" Accidental.lowerWithin [ Transient Flat4, Transient Flat8 ] (Just (Transient Flat4)) (Just (Transient Flat8))
+            , stepCase "lower from natural ignores sharp candidates" Accidental.lowerWithin [ Transient Sharp2 ] Nothing Nothing
+            , stepCase "lower picks the nearest candidate regardless of order" Accidental.lowerWithin [ Transient Flat6, Transient Flat2 ] Nothing (Just (Transient Flat2))
             , stepCase "no candidates" Accidental.raiseWithin [] Nothing Nothing
             ]
         ]
@@ -229,7 +232,7 @@ pitchStateTests =
                 in
                 { pitchState
                     | appliedAccidentals =
-                        DegreeDataDict.set Zo_ (Just Sharp2) pitchState.appliedAccidentals
+                        DegreeDataDict.set Zo_ (Just (Transient Sharp2)) pitchState.appliedAccidentals
                 }
                     |> PitchState.hasAppliedAccidentals
                     |> Expect.equal True
@@ -254,7 +257,7 @@ modeTests =
         , test "relevantAccidentals collects each possible accidental once, sorted by moria adjustment" <|
             \_ ->
                 Mode.relevantAccidentals AuthenticOne_Ke_Papadic
-                    |> Expect.equalLists [ Flat4, Flat2, Sharp2, Sharp4, Sharp6 ]
+                    |> Expect.equalLists [ Transient Flat4, Transient Flat2, Transient Sharp2, Transient Sharp4, Transient Sharp6 ]
         , test "relevantAccidentals is unique and covers every possible inflection for every Mode" <|
             \_ ->
                 Mode.all
@@ -269,7 +272,7 @@ modeTests =
                                 || List.any
                                     (\degree ->
                                         DegreeDataDict.get degree (Mode.data mode).possibleInflections
-                                            |> Maybe.map (.accidentals >> List.all (\accidental -> List.member accidental relevant) >> not)
+                                            |> Maybe.map (.attractions >> List.all (\attraction -> List.member (Transient attraction) relevant) >> not)
                                             |> Maybe.withDefault False
                                     )
                                     Degree.gamutList
@@ -677,42 +680,42 @@ pitchPositionTests =
             PitchPosition.inflect base accidental
 
         neighbors =
-            { below = Just (shifted Flat8), above = Just (shifted Sharp8) }
+            { below = Just (shifted (Transient Flat8)), above = Just (shifted (Transient Sharp8)) }
     in
     describe "PitchPosition.staysShortOfNeighbor"
         [ test "a sharp short of the neighbor above is allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Sharp6 neighbors (shifted Sharp6)
+                PitchPosition.staysShortOfNeighbor (Transient Sharp6) neighbors (shifted (Transient Sharp6))
                     |> Expect.equal True
         , test "a sharp reaching the neighbor above is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Sharp8 neighbors (shifted Sharp8)
+                PitchPosition.staysShortOfNeighbor (Transient Sharp8) neighbors (shifted (Transient Sharp8))
                     |> Expect.equal False
         , test "a flat short of the neighbor below is allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Flat6 neighbors (shifted Flat6)
+                PitchPosition.staysShortOfNeighbor (Transient Flat6) neighbors (shifted (Transient Flat6))
                     |> Expect.equal True
         , test "a flat reaching the neighbor below is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Flat8 neighbors (shifted Flat8)
+                PitchPosition.staysShortOfNeighbor (Transient Flat8) neighbors (shifted (Transient Flat8))
                     |> Expect.equal False
         , test "a sharp with no neighbor above is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Sharp2
+                PitchPosition.staysShortOfNeighbor (Transient Sharp2)
                     { neighbors | above = Nothing }
-                    (shifted Sharp2)
+                    (shifted (Transient Sharp2))
                     |> Expect.equal False
         , test "a flat with no neighbor below is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Flat2
+                PitchPosition.staysShortOfNeighbor (Transient Flat2)
                     { neighbors | below = Nothing }
-                    (shifted Flat2)
+                    (shifted (Transient Flat2))
                     |> Expect.equal False
         , test "only the neighbor in the direction of inflection matters" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor Sharp2
+                PitchPosition.staysShortOfNeighbor (Transient Sharp2)
                     { neighbors | below = Nothing }
-                    (shifted Sharp2)
+                    (shifted (Transient Sharp2))
                     |> Expect.equal True
         ]
 
@@ -828,7 +831,7 @@ pitchTests =
                             SoftChromatic
 
                         pitch =
-                            Pitch.inflected scale Sharp4 Degree.Di |> Result.withDefault (Pitch.natural Degree.Di)
+                            Pitch.inflected scale (Transient Sharp4) Degree.Di |> Result.withDefault (Pitch.natural Degree.Di)
                     in
                     pitch
                         |> Pitch.encode scale

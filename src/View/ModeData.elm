@@ -104,8 +104,8 @@ attraction inflections degree =
                 li []
                     [ Degree.textOctave inflection.degree
                     , text ": "
-                    , inflection.accidentals
-                        |> List.map (Accidental.toString >> text)
+                    , inflection.attractions
+                        |> List.map (Accidental.Transient >> Accidental.toString >> text)
                         |> List.intersperse (text ", ")
                         |> span []
                     ]
