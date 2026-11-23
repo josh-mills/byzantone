@@ -342,7 +342,7 @@ isValidInflection mode accidental degree =
 isAttractionOf : Accidental -> List Attraction -> Bool
 isAttractionOf accidental attractions =
     case accidental of
-        Permanent ->
+        Permanent _ ->
             False
 
         Transient attraction ->

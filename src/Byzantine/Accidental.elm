@@ -1,5 +1,5 @@
 module Byzantine.Accidental exposing
-    ( Accidental(..), Attraction(..), all, allFlats, allSharps
+    ( Accidental(..), Attraction(..), Ajem(..), all, allFlats, allSharps
     , raiseWithin, lowerWithin
     , moriaAdjustment, toString, fromString
     )
@@ -8,14 +8,14 @@ module Byzantine.Accidental exposing
 moria.
 
 An accidental is either `Permanent` or `Transient`. Permanent accidentals are
-currently treated as fthora in the view, but are not yet constructed or
-rendered. A transient accidental carries an `Attraction`: the sharp or flat
+currently treated as fthora in the view, but are not yet rendered; the only
+one so far is `Ajem`. A transient accidental carries an `Attraction`: the sharp or flat
 that temporarily inflects a pitch.
 
 
 # Accidental
 
-@docs Accidental, Attraction, all, allFlats, allSharps
+@docs Accidental, Attraction, Ajem, all, allFlats, allSharps
 
 
 # Stepping
@@ -32,12 +32,18 @@ that temporarily inflects a pitch.
 import List.Extra
 
 
-{-| An accidental that is either `Permanent` or `Transient`, with the latter
-carrying its `Attraction`.
+{-| An accidental that is either `Permanent`, carrying its `Ajem`, or
+`Transient`, carrying its `Attraction`.
 -}
 type Accidental
-    = Permanent
+    = Permanent Ajem
     | Transient Attraction
+
+
+{-| The ajem, a permanent flat of 4 moria.
+-}
+type Ajem
+    = Ajem
 
 
 {-| A sharp (raises a pitch) or flat (lowers a pitch), named for its size in
@@ -123,8 +129,8 @@ sharps, negative for flats.
 moriaAdjustment : Accidental -> Int
 moriaAdjustment accidental =
     case accidental of
-        Permanent ->
-            0
+        Permanent Ajem ->
+            -4
 
         Transient attraction ->
             attractionMoria attraction
@@ -158,24 +164,32 @@ attractionMoria attraction =
             -8
 
 
-{-| The moria adjustment as a signed string, e.g., `"+2"` or `"-4"`. The inverse
-of `fromString`.
+{-| A string representation: for a transient accidental, the moria adjustment
+as a signed string, e.g., `"+2"` or `"-4"`; for the ajem, `"ajem"`, which keeps
+it distinct from the transient flat of the same size. The inverse of
+`fromString`.
 -}
 toString : Accidental -> String
 toString accidental =
-    let
-        val =
-            moriaAdjustment accidental
-    in
-    if val > 0 then
-        "+" ++ String.fromInt val
+    case accidental of
+        Permanent Ajem ->
+            "ajem"
 
-    else
-        String.fromInt val
+        Transient attraction ->
+            let
+                val =
+                    attractionMoria attraction
+            in
+            if val > 0 then
+                "+" ++ String.fromInt val
+
+            else
+                String.fromInt val
 
 
 {-| Convert a string representation back to an Accidental. String must be in the
-format "+N" or "-N" where N is a valid moria adjustment (2, 4, 6, or 8).
+format "+N" or "-N" where N is a valid moria adjustment (2, 4, 6, or 8), or
+"ajem".
 -}
 fromString : String -> Result String Accidental
 fromString str =
@@ -203,6 +217,9 @@ fromString str =
 
         "-8" ->
             Ok (Transient Flat8)
+
+        "ajem" ->
+            Ok (Permanent Ajem)
 
         _ ->
             Err ("Invalid accidental: " ++ str)

@@ -1,7 +1,7 @@
 module Tests exposing (..)
 
 import Array
-import Byzantine.Accidental as Accidental exposing (Accidental(..), Attraction(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Mode as Mode exposing (Mode(..))
 import Byzantine.Mode.Signature as Signature
@@ -135,6 +135,15 @@ accidentalTests =
                             \_ -> Expect.lessThan b a
                     )
             )
+        , test "the ajem adjusts by -4 moria" <|
+            \_ ->
+                Accidental.moriaAdjustment (Permanent Ajem)
+                    |> Expect.equal -4
+        , test "toString and fromString round-trip for every accidental, including the ajem" <|
+            \_ ->
+                (Permanent Ajem :: Accidental.all)
+                    |> List.filter (\accidental -> Accidental.fromString (Accidental.toString accidental) /= Ok accidental)
+                    |> Expect.equalLists []
         ]
 
 
@@ -171,7 +180,7 @@ accidentalBuilder =
                 Just (Transient Sharp8) ->
                     accidentals
 
-                Just Permanent ->
+                Just (Permanent Ajem) ->
                     accidentals
     in
     next [] |> List.reverse
