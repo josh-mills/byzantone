@@ -24,7 +24,7 @@ view color accidental =
     in
     case accidental of
         Permanent Ajem ->
-            node "x-f-agem" (class "relative top-[0.33em]" :: attr) []
+            node "x-f-agem" attr []
 
         Transient Sharp2 ->
             node "x-diesis-2" attr []

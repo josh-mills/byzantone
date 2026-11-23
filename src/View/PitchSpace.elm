@@ -699,6 +699,15 @@ pitchButton pitchString isCurrentDegree display pitchPositions shouldHighlight p
 
         decodedAccidental =
             Maybe.andThen Pitch.unwrapAccidental decodedPitch
+                |> Maybe.andThen
+                    (\accidental ->
+                        case accidental of
+                            Accidental.Permanent Accidental.Ajem ->
+                                Nothing
+
+                            Accidental.Transient _ ->
+                                Just accidental
+                    )
 
         accidentalId =
             Maybe.map (\degree -> Degree.toString degree ++ "-accidental") decodedDegree
