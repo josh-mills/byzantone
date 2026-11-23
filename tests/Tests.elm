@@ -3,6 +3,7 @@ module Tests exposing (..)
 import Array
 import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
+import Byzantine.Martyria as Martyria
 import Byzantine.Mode as Mode exposing (Mode(..))
 import Byzantine.Mode.Signature as Signature
 import Byzantine.Pitch as Pitch
@@ -744,6 +745,43 @@ permanentAccidentalPersistenceTests =
                     |> send (PitchButtonClicked Zo_)
                     |> appliedAt Zo_
                     |> Expect.equal Nothing
+        ]
+
+
+ajemMartyriaTests : Test
+ajemMartyriaTests =
+    let
+        signatureOf scale pitch =
+            Martyria.for scale pitch |> Martyria.unwrap |> Tuple.second
+
+        ajemOn degree =
+            Pitch.inflected SoftDiatonic (Permanent Ajem) degree
+    in
+    describe "martyria with the ajem"
+        [ test "the ajem on Zo_ gives the NaNa signature" <|
+            \_ ->
+                ajemOn Zo_
+                    |> Result.map (signatureOf SoftDiatonic)
+                    |> Expect.equal (Ok Martyria.NaNa)
+        , test "the ajem on Zo gives the NaNa signature" <|
+            \_ ->
+                ajemOn Zo
+                    |> Result.map (signatureOf SoftDiatonic)
+                    |> Expect.equal (Ok Martyria.NaNa)
+        , test "the ajem keeps the degree" <|
+            \_ ->
+                ajemOn Zo_
+                    |> Result.map (\pitch -> Martyria.for SoftDiatonic pitch |> Martyria.unwrap |> Tuple.first)
+                    |> Expect.equal (Ok Zo_)
+        , test "natural Zo_ keeps its usual signature" <|
+            \_ ->
+                signatureOf SoftDiatonic (Pitch.natural Zo_)
+                    |> Expect.equal Martyria.Legetos
+        , test "a transient accidental does not change the signature" <|
+            \_ ->
+                Pitch.inflected SoftDiatonic (Transient Flat4) Zo_
+                    |> Result.map (signatureOf SoftDiatonic)
+                    |> Expect.equal (Ok Martyria.Legetos)
         ]
 
 

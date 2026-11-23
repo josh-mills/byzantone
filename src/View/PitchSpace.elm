@@ -746,7 +746,7 @@ pitchButton pitchString isCurrentDegree display pitchPositions shouldHighlight p
                                     |> Maybe.withDefault []
                                )
                         )
-                        (Martyria.for scale (Pitch.unwrapDegree pitch))
+                        (Martyria.for scale pitch)
                 )
                 decodedScale
                 decodedPitch

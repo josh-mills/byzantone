@@ -483,17 +483,17 @@ viewPitchStandard pitchStandard =
         ( martyria, frequency ) =
             case pitchStandard of
                 Ni256 ->
-                    ( Martyria.for SoftDiatonic Ni |> ByzHtmlMartyria.view
+                    ( Martyria.for SoftDiatonic (Pitch.natural Ni) |> ByzHtmlMartyria.view
                     , " = 256 Hz"
                     )
 
                 Ke440 ->
-                    ( Martyria.for SoftDiatonic Ke |> ByzHtmlMartyria.view
+                    ( Martyria.for SoftDiatonic (Pitch.natural Ke) |> ByzHtmlMartyria.view
                     , " = 440 Hz"
                     )
 
                 VariableDi _ ->
-                    ( Martyria.for SoftDiatonic Di |> ByzHtmlMartyria.view
+                    ( Martyria.for SoftDiatonic (Pitch.natural Di) |> ByzHtmlMartyria.view
                     , " = Priest’s Special"
                     )
     in
