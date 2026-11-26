@@ -1,5 +1,6 @@
 module Byzantine.Accidental exposing
     ( Accidental(..), Attraction(..), Ajem(..), all, allFlats, allSharps
+    , AccidentalEffect(..), effect
     , raiseWithin, lowerWithin
     , moriaAdjustment, toString, fromString
     )
@@ -16,6 +17,11 @@ that temporarily inflects a pitch.
 # Accidental
 
 @docs Accidental, Attraction, Ajem, all, allFlats, allSharps
+
+
+# Effect
+
+@docs AccidentalEffect, effect
 
 
 # Stepping
@@ -134,17 +140,39 @@ stepWithin direction candidates from =
         |> List.Extra.minimumBy (\candidate -> direction * moriaAdjustment candidate)
 
 
-{-| The signed number of moria an accidental adjusts a pitch by: positive for
-sharps, negative for flats.
+{-| What an accidental does once placed on a degree.
+
+  - `DirectApplication moria`: the accidental has been applied to the degree it
+    sits on, and shifts the pitch position of that degree by the signed number
+    of moria.
+
+-}
+type AccidentalEffect
+    = DirectApplication Int
+
+
+{-| The effect of an accidental, e.g., `DirectApplication -4` for the ajem or
+`DirectApplication 2` for `Sharp2`.
+-}
+effect : Accidental -> AccidentalEffect
+effect accidental =
+    case accidental of
+        Permanent Ajem ->
+            DirectApplication -4
+
+        Transient attraction ->
+            DirectApplication (attractionMoria attraction)
+
+
+{-| The signed size of an accidental in moria: positive for sharps, negative for
+flats. This is the accidental's own nominal size, used for ordering and
+direction; to find how an accidental changes a pitch, use `effect`.
 -}
 moriaAdjustment : Accidental -> Int
 moriaAdjustment accidental =
-    case accidental of
-        Permanent Ajem ->
-            -4
-
-        Transient attraction ->
-            attractionMoria attraction
+    case effect accidental of
+        DirectApplication moria ->
+            moria
 
 
 attractionMoria : Attraction -> Int

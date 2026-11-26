@@ -143,6 +143,10 @@ accidentalTests =
             \_ ->
                 Accidental.moriaAdjustment (Permanent Ajem)
                     |> Expect.equal -4
+        , test "the ajem directly applies -4 moria" <|
+            \_ ->
+                Accidental.effect (Permanent Ajem)
+                    |> Expect.equal (Accidental.DirectApplication -4)
         , test "toString and fromString round-trip for every accidental, including the ajem" <|
             \_ ->
                 (Permanent Ajem :: Accidental.all)

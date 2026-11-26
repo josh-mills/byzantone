@@ -25,7 +25,7 @@ attractions and inflections.
 -}
 
 import Array exposing (Array)
-import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), AccidentalEffect(..), Ajem(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Scale exposing (Scale(..))
 import Maybe.Extra
@@ -76,11 +76,13 @@ pitchPosition scale degree maybeAccidental =
 
 
 {-| Apply an accidental to a pitch position, returning a new pitch position
-adjusted by the accidental's moria adjustment.
+adjusted according to the accidental's effect.
 -}
 inflect : PitchPosition -> Accidental -> PitchPosition
 inflect position accidental =
-    PitchPosition (unwrap position + Accidental.moriaAdjustment accidental)
+    case Accidental.effect accidental of
+        DirectApplication moria ->
+            PitchPosition (unwrap position + moria)
 
 
 {-| Compare two pitch positions and return an Order.
