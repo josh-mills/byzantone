@@ -34,6 +34,17 @@ import List.Extra
 
 {-| An accidental that is either `Permanent`, carrying its `Ajem`, or
 `Transient`, carrying its `Attraction`.
+
+It may be better to model or describe this pattern as applying a Fthora.
+The line in practice between a fthora and an accidental appears blurred.
+
+Additionally, the Ajem will sometimes be placed on Ga, which has the effect
+of raising Bou so it's 6 units beneath Ga. This presents a tricky data modeling
+conundrum, because the effect of the accidental isn't upon the note on which it
+is placed. We would need some way of expanding the data modeling of the effect
+of the accidental. This could be useful, though, to accommodate shades (χρόαι).
+These are similar to the permament accidental, but impact more than one pitch.
+
 -}
 type Accidental
     = Permanent Ajem

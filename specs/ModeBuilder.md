@@ -49,6 +49,10 @@
 - [x] Bottom three pitches need rendering fixes
 - [x] I need to decide how to handle the range setting, particularly with regard to how this interacts with the mode-derived range.
 - [ ] Ajem really must be part of mvp UX.
+  - [ ] Intervals should display appropriately (the downward adjustment in the view works for stand-alone accidentals, but not in a fthora context). I'm not sure what the best approach is going to be for that; direct use of a NeanesGlyph may be appropriate.
+  - [x] When applied to Zo, this also must change the martyria from Legetos to nana.
+  - [ ] Mode data must be expanded to reflect this. Permanent accidentals should probably be applied automatically upon modal selection.
+  - [ ] Ajem should probably not be offered as a button where not applicable (i.e., soft diatonic scales only).
 - [ ] I'll need to do some testing with mobile usability for modes with greater ranges.
 - [ ] Remove the dev-gating for the menu (leave the dev-gating for the mode info menu, though)
 - [ ] Examine range setting interactions
