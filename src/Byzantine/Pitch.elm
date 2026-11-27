@@ -1,6 +1,6 @@
 module Byzantine.Pitch exposing
     ( Pitch
-    , natural, inflected, from, applyAccidental
+    , natural, inflected, from, applyAccidental, affectedBy
     , PitchString, encode, decode
     , unwrapDegree, unwrapAccidental
     , isInflected, toString, position, compare
@@ -21,7 +21,7 @@ attractions and inflections.
 
 ## Construct
 
-@docs natural, inflected, from, applyAccidental
+@docs natural, inflected, from, applyAccidental, affectedBy
 
 
 ## Encode
@@ -44,12 +44,28 @@ import Byzantine.Accidental as Accidental exposing (Accidental)
 import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.PitchPosition as PitchPosition exposing (PitchPosition)
 import Byzantine.Scale as Scale exposing (Scale)
+import Maybe.Extra as Maybe
 import Tuple.Trio as Trio
 
 
+{-| A degree, along with what determines its position:
+
+  - `Natural`: nothing; the degree is at its natural position in the scale.
+
+  - `Inflected`: an accidental placed on the degree itself.
+
+  - `Affected`: an accidental placed on a _different_ degree shifts this one by
+    a number of moria (for example, the ajem on Γα raises Βου), optionally
+    along with an accidental placed on the degree itself. Since the shift is part
+    of the pitch, its position is determined by the pitch alone.
+
+Use `affectedBy` to construct an `Affected` pitch.
+
+-}
 type Pitch
     = Natural Degree
     | Inflected Accidental Degree
+    | Affected Int (Maybe Accidental) Degree
 
 
 
@@ -73,6 +89,13 @@ encode scale pitch =
 
         Inflected accidental degree ->
             [ "i", Degree.toString degree, Accidental.toString accidental ]
+
+        Affected moria maybeAccidental degree ->
+            [ "a"
+            , Degree.toString degree
+            , String.fromInt moria
+            , Maybe.unwrap noAccidentalCode Accidental.toString maybeAccidental
+            ]
     )
         |> (::) (Scale.encode scale)
         |> String.join "|"
@@ -84,6 +107,10 @@ information. The string must be in the format:
   - "<scale>|n|<degree>" for natural pitches
 
   - "<scale>|i|<degree>|<accidental>" for inflected pitches
+
+  - "<scale>|a|<degree>|<moria>|<accidental>" for pitches affected by an
+    accidental on another degree, where <accidental> is "none" if there is no
+    accidental on the degree itself
 
 where <scale> is one of the codes defined in Scale.encode.
 
@@ -109,8 +136,36 @@ decode pitchString =
                             |> Result.map (Tuple.pair scale)
                     )
 
+        [ scaleCode, "a", degreeStr, moriaStr, accidentalStr ] ->
+            Result.map3 Trio.intrine
+                (Scale.decode scaleCode)
+                (Degree.fromString degreeStr)
+                (String.toInt moriaStr
+                    |> Result.fromMaybe ("Invalid shift in moria: " ++ moriaStr)
+                )
+                |> Result.andThen
+                    (\( scale, degree, moria ) ->
+                        decodeOwnAccidental scale degree accidentalStr
+                            |> Result.map (affectedBy moria >> Tuple.pair scale)
+                    )
+
         _ ->
             Err ("Invalid format for scale and pitch: " ++ pitchString)
+
+
+noAccidentalCode : String
+noAccidentalCode =
+    "none"
+
+
+decodeOwnAccidental : Scale -> Degree -> String -> Result String Pitch
+decodeOwnAccidental scale degree accidentalStr =
+    if accidentalStr == noAccidentalCode then
+        Ok (Natural degree)
+
+    else
+        Accidental.fromString accidentalStr
+            |> Result.andThen (\accidental -> inflected scale accidental degree)
 
 
 
@@ -161,7 +216,8 @@ inflected scale accidental degree =
 
 {-| Apply the accidental to the given pitch. This will evaluate to Natural
 if the accidental is not valid for that degree within the given scale, or if
-it is `Nothing`.
+it is `Nothing`. Any effect of an accidental on another degree is dropped (see
+`affectedBy`).
 -}
 applyAccidental : Scale -> Pitch -> Maybe Accidental -> Pitch
 applyAccidental scale pitch maybeAccidental =
@@ -181,6 +237,40 @@ applyAccidental scale pitch maybeAccidental =
                 Natural degree
 
 
+{-| The pitch, further affected by the accidentals placed on other degrees,
+which shift it by a signed number of moria. For example, the ajem placed on Γα
+shifts Βου by 2 moria. Any accidental placed on the degree itself is kept, and
+the shifts accumulate. A total shift of zero leaves a `Natural` or `Inflected`
+pitch.
+-}
+affectedBy : Int -> Pitch -> Pitch
+affectedBy moria pitch =
+    let
+        ( shiftSoFar, maybeAccidental, degree ) =
+            case pitch of
+                Natural degree_ ->
+                    ( 0, Nothing, degree_ )
+
+                Inflected accidental degree_ ->
+                    ( 0, Just accidental, degree_ )
+
+                Affected shiftSoFar_ maybeAccidental_ degree_ ->
+                    ( shiftSoFar_, maybeAccidental_, degree_ )
+
+        totalShift =
+            shiftSoFar + moria
+    in
+    case ( totalShift, maybeAccidental ) of
+        ( 0, Nothing ) ->
+            Natural degree
+
+        ( 0, Just accidental ) ->
+            Inflected accidental degree
+
+        _ ->
+            Affected totalShift maybeAccidental degree
+
+
 
 -- UNWRAP
 
@@ -194,7 +284,13 @@ unwrapDegree pitch =
         Inflected _ degree ->
             degree
 
+        Affected _ _ degree ->
+            degree
 
+
+{-| The accidental placed on the pitch's own degree, if any. An accidental on a
+different degree that affects the pitch is not included.
+-}
 unwrapAccidental : Pitch -> Maybe Accidental
 unwrapAccidental pitch =
     case pitch of
@@ -204,19 +300,19 @@ unwrapAccidental pitch =
         Inflected accidental _ ->
             Just accidental
 
+        Affected _ maybeAccidental _ ->
+            maybeAccidental
+
 
 
 -- MISC
 
 
+{-| Is there an accidental placed on the pitch's own degree?
+-}
 isInflected : Pitch -> Bool
 isInflected pitch =
-    case pitch of
-        Natural _ ->
-            False
-
-        Inflected _ _ ->
-            True
+    unwrapAccidental pitch /= Nothing
 
 
 toString : Pitch -> String
@@ -228,12 +324,37 @@ toString pitch =
         Inflected accidental degree ->
             Degree.toString degree ++ " " ++ Accidental.toString accidental
 
+        Affected moria maybeAccidental degree ->
+            Maybe.unwrap (Degree.toString degree)
+                (\accidental -> Degree.toString degree ++ " " ++ Accidental.toString accidental)
+                maybeAccidental
+                ++ " (shifted "
+                ++ (if moria > 0 then
+                        "+"
 
-{-| Get the pitch position in moria for the given pitch within a scale.
+                    else
+                        ""
+                   )
+                ++ String.fromInt moria
+                ++ ")"
+
+
+{-| Get the pitch position in moria for the given pitch within a scale. This
+reflects an accidental on the pitch's own degree, and any shift from accidentals
+on other degrees that the pitch carries (see `affectedBy`).
 -}
 position : Scale -> Pitch -> PitchPosition
 position scale pitch =
-    PitchPosition.pitchPosition scale (unwrapDegree pitch) (unwrapAccidental pitch)
+    let
+        ownPosition =
+            PitchPosition.pitchPosition scale (unwrapDegree pitch) (unwrapAccidental pitch)
+    in
+    case pitch of
+        Affected moria _ _ ->
+            PitchPosition.shift moria ownPosition
+
+        _ ->
+            ownPosition
 
 
 {-| Compare two pitches within a scale by their pitch positions.

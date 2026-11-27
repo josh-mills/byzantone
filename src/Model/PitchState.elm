@@ -2,7 +2,7 @@ module Model.PitchState exposing
     ( PitchState, initialPitchState, resetKeepingIson, clearTransientAccidental
     , IsonStatus(..), ison
     , ProposedAccidental(..), unwrapProposedAccidental
-    , currentPitch, hasAppliedAccidentals
+    , currentPitch, appliedPitches, appliedPositions, hasAppliedAccidentals
     )
 
 {-| User-controlled pitch state.
@@ -13,13 +13,14 @@ module Model.PitchState exposing
 
 @docs ProposedAccidental, unwrapProposedAccidental
 
-@docs currentPitch, hasAppliedAccidentals
+@docs currentPitch, appliedPitches, appliedPositions, hasAppliedAccidentals
 
 -}
 
 import Byzantine.Accidental exposing (Accidental(..))
 import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.Pitch as Pitch exposing (Pitch)
+import Byzantine.PitchPosition exposing (PitchPosition)
 import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
 import Model.ModeSettings as ModeSettings exposing (ModeSettings)
 import Movement exposing (Movement)
@@ -131,17 +132,36 @@ hasAppliedAccidentals pitchState =
 
 
 {-| Evaluate the current pitch as a function of the current degree with
-reference to the applied accidentals.
+reference to the applied accidentals, including those placed on other degrees
+that affect it.
 -}
 currentPitch : ModeSettings -> PitchState -> Maybe Pitch
 currentPitch modeSettings pitchState =
     Maybe.map
-        (\degree ->
-            ModeSettings.pitchFrom modeSettings
-                (DegreeDataDict.get degree pitchState.appliedAccidentals)
-                degree
-        )
+        (ModeSettings.pitch modeSettings (appliedAccidentalAt pitchState))
         pitchState.currentDegree
+
+
+{-| The pitch of every degree, reflecting the applied accidentals, including
+those that are placed on one degree and affect another. This leaves out the
+proposed accidental and movement.
+-}
+appliedPitches : ModeSettings -> PitchState -> DegreeDataDict Pitch
+appliedPitches modeSettings pitchState =
+    ModeSettings.pitches modeSettings (appliedAccidentalAt pitchState)
+
+
+appliedAccidentalAt : PitchState -> Degree -> Maybe Accidental
+appliedAccidentalAt pitchState degree =
+    DegreeDataDict.get degree pitchState.appliedAccidentals
+
+
+{-| The pitch position of every degree, reflecting the applied accidentals. This
+is the position of each of the `appliedPitches`.
+-}
+appliedPositions : ModeSettings -> PitchState -> DegreeDataDict PitchPosition
+appliedPositions modeSettings pitchState =
+    ModeSettings.pitchPositions modeSettings (appliedAccidentalAt pitchState)
 
 
 type ProposedAccidental

@@ -6,7 +6,7 @@ import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Frequency as Frequency exposing (Frequency(..), PitchStandard(..))
 import Byzantine.Martyria as Martyria
 import Byzantine.Mode as Mode exposing (Mode)
-import Byzantine.Pitch as Pitch exposing (Pitch)
+import Byzantine.Pitch as Pitch
 import Byzantine.Scale as Scale exposing (Scale(..))
 import Components.Collapsible as Collapsible
 import Components.RadioFieldset as RadioFieldset
@@ -22,6 +22,7 @@ import Maybe.Extra as Maybe
 import Model exposing (Modal(..), Model, Remote)
 import Model.AudioSettings as AudioSettings exposing (AudioSettings)
 import Model.CalendarInfo exposing (CalendarInfo)
+import Model.DegreeDataDict as DegreeDataDict
 import Model.LayoutData as LayoutData exposing (Layout(..), LayoutData, LayoutSelection(..), layoutFor)
 import Model.ModeSettings as ModeSettings exposing (ModeSettings)
 import Model.PitchState as PitchState
@@ -119,8 +120,8 @@ melosFrequency : Model -> String
 melosFrequency model =
     case model.audioSettings.audioMode of
         AudioSettings.Play ->
-            PitchState.currentPitch model.modeSettings model.pitchState
-                |> Maybe.unwrap "" (playbackFrequencyString model.audioSettings (ModeSettings.scale model.modeSettings))
+            model.pitchState.currentDegree
+                |> Maybe.unwrap "" (playbackFrequencyString model)
 
         AudioSettings.Listen ->
             ""
@@ -132,21 +133,24 @@ sounds in both audio modes.
 isonFrequency : Model -> String
 isonFrequency model =
     PitchState.ison model.pitchState.ison
-        |> Maybe.unwrap "" (playbackFrequencyString model.audioSettings (ModeSettings.scale model.modeSettings))
+        |> Maybe.unwrap "" (Pitch.unwrapDegree >> playbackFrequencyString model)
 
 
-{-| The unrounded playback frequency of a pitch, as an attribute value.
+{-| The unrounded playback frequency of a degree, as an attribute value.
+
+The frequency reflects the applied accidentals, including those placed on other
+degrees that affect this one (see `PitchState.appliedPositions`).
 
 The ison is played by `chant-engine` and also passed to `pitch-tracker` (so it
 can be removed from the microphone signal), so both must derive the frequency
 the same way.
 
 -}
-playbackFrequencyString : AudioSettings -> Scale -> Pitch -> String
-playbackFrequencyString audioSettings scale pitch =
-    Frequency.frequency audioSettings.pitchStandard
-        audioSettings.playbackRegister
-        (Pitch.position scale pitch)
+playbackFrequencyString : Model -> Degree -> String
+playbackFrequencyString model degree =
+    Frequency.frequency model.audioSettings.pitchStandard
+        model.audioSettings.playbackRegister
+        (DegreeDataDict.get degree (PitchState.appliedPositions model.modeSettings model.pitchState))
         |> Frequency.preciseString
 
 

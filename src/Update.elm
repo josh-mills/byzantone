@@ -19,7 +19,7 @@ import Model.ControlsMenu as ControlsMenu
 import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
 import Model.LayoutData exposing (LayoutData, LayoutSelection)
 import Model.ModeSettings as ModeSettings exposing (ModeSettings)
-import Model.PitchSpaceData as PitchSpaceData exposing (PitchSpaceData)
+import Model.PitchSpaceData as PitchSpaceData
 import Model.PitchState as PitchState exposing (IsonStatus(..), PitchState, ProposedAccidental(..))
 import Movement exposing (Movement)
 import Process
@@ -641,7 +641,6 @@ handlePitchButtonClick model degree =
                             { pitchState
                                 | appliedAccidentals =
                                     applyAccidentalWithValidation model.modeSettings
-                                        model.pitchSpaceData
                                         model.pitchState
                                         degree
                                 , proposedAccidental = NoProposedAccidental
@@ -683,7 +682,6 @@ handlePitchButtonClick model degree =
                             ( ison
                             , model.pitchState.currentDegree
                             , applyAccidentalWithValidation model.modeSettings
-                                model.pitchSpaceData
                                 model.pitchState
                                 degree
                             )
@@ -699,10 +697,8 @@ handlePitchButtonClick model degree =
                             ( ison
                             , Just degree
                             , applyAccidentalWithValidation model.modeSettings
-                                model.pitchSpaceData
-                                model.pitchState
+                                (leavingCurrentDegree model.pitchState)
                                 degree
-                                |> clearCurrentDegreeAccidental model.pitchState.currentDegree
                             )
 
                         _ ->
@@ -730,24 +726,14 @@ handlePitchButtonClick model degree =
                 |> resetPitchSpaceData
 
 
-applyAccidentalWithValidation : ModeSettings -> PitchSpaceData -> PitchState -> Degree -> DegreeDataDict (Maybe Accidental)
-applyAccidentalWithValidation modeSettings { pitchPositions } pitchState degree =
+{-| Applies the proposed accidental to a degree, given the applied accidentals as
+they are in the pitch state (see `applyProposedAccidentalToMovedDegree`).
+-}
+applyAccidentalWithValidation : ModeSettings -> PitchState -> Degree -> DegreeDataDict (Maybe Accidental)
+applyAccidentalWithValidation modeSettings pitchState degree =
     case pitchState.proposedAccidental of
         Apply accidental ->
-            let
-                positonWithInflection =
-                    PitchPosition.inflect (DegreeDataDict.get degree pitchPositions) accidental
-
-                neighborPosition step =
-                    Degree.step degree step
-                        |> Maybe.map (\neighbor -> DegreeDataDict.get neighbor pitchPositions)
-
-                wouldNotBeInversion =
-                    PitchPosition.staysShortOfNeighbor accidental
-                        { below = neighborPosition -1, above = neighborPosition 1 }
-                        positonWithInflection
-            in
-            if ModeSettings.isValidInflection modeSettings accidental degree && wouldNotBeInversion then
+            if wouldInflectWithoutInversion modeSettings pitchState.appliedAccidentals accidental degree then
                 DegreeDataDict.set degree (Just accidental) pitchState.appliedAccidentals
 
             else
@@ -758,6 +744,17 @@ applyAccidentalWithValidation modeSettings { pitchPositions } pitchState degree 
 
         NoProposedAccidental ->
             PitchState.clearTransientAccidental degree pitchState.appliedAccidentals
+
+
+{-| The pitch state once the current degree has been left, so that its transient
+accidental no longer affects the degree being moved to.
+-}
+leavingCurrentDegree : PitchState -> PitchState
+leavingCurrentDegree pitchState =
+    { pitchState
+        | appliedAccidentals =
+            clearCurrentDegreeAccidental pitchState.currentDegree pitchState.appliedAccidentals
+    }
 
 
 clearCurrentDegreeAccidental : Maybe Degree -> DegreeDataDict (Maybe Accidental) -> DegreeDataDict (Maybe Accidental)
@@ -1038,34 +1035,30 @@ applyProposedAccidentalToMovedDegree modeSettings appliedAccidentals proposedAcc
 
 
 {-| Whether the degree can take the accidental: it must be valid for the degree
-in the current mode or scale, and the inflected position must not cross over the
-position of the adjacent degree in the direction of inflection. Positions of the
-adjacent degrees reflect their applied accidentals.
+in the current mode or scale, and the degree that the accidental affects (which is
+not always the degree it is placed on; see `Accidental.effect`) must not cross
+over the position of its adjacent degree in the direction of inflection.
+Positions reflect the applied accidentals along with this one.
 -}
 wouldInflectWithoutInversion : ModeSettings -> DegreeDataDict (Maybe Accidental) -> Accidental -> Degree -> Bool
 wouldInflectWithoutInversion modeSettings appliedAccidentals accidental degree =
     let
-        scale =
-            ModeSettings.scale modeSettings
+        withAccidental =
+            DegreeDataDict.set degree (Just accidental) appliedAccidentals
 
-        pitchOf maybeAccidental degree_ =
-            ModeSettings.pitchFrom modeSettings maybeAccidental degree_
+        isValidHere =
+            Pitch.unwrapAccidental (ModeSettings.pitchFrom modeSettings (Just accidental) degree)
+                == Just accidental
 
-        inflectedPitch =
-            pitchOf (Just accidental) degree
-
-        neighborPosition step =
-            Degree.step degree step
-                |> Maybe.map
-                    (\neighbor ->
-                        Pitch.position scale
-                            (pitchOf (DegreeDataDict.get neighbor appliedAccidentals) neighbor)
-                    )
+        positions =
+            ModeSettings.pitchPositions modeSettings
+                (\degree_ -> DegreeDataDict.get degree_ withAccidental)
     in
-    (Pitch.unwrapAccidental inflectedPitch == Just accidental)
-        && PitchPosition.staysShortOfNeighbor accidental
-            { below = neighborPosition -1, above = neighborPosition 1 }
-            (Pitch.position scale inflectedPitch)
+    isValidHere
+        && PitchPosition.staysShortOfNeighborsIn
+            (\degree_ -> DegreeDataDict.get degree_ positions)
+            accidental
+            degree
 
 
 {-| Selects the degree with a letter shortcut. While an ison is being selected,

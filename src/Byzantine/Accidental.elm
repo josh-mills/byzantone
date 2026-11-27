@@ -35,6 +35,7 @@ that temporarily inflects a pitch.
 
 -}
 
+import Byzantine.Degree exposing (Degree(..))
 import List.Extra
 
 
@@ -44,12 +45,11 @@ import List.Extra
 It may be better to model or describe this pattern as applying a Fthora.
 The line in practice between a fthora and an accidental appears blurred.
 
-Additionally, the Ajem will sometimes be placed on Ga, which has the effect
-of raising Bou so it's 6 units beneath Ga. This presents a tricky data modeling
-conundrum, because the effect of the accidental isn't upon the note on which it
-is placed. We would need some way of expanding the data modeling of the effect
-of the accidental. This could be useful, though, to accommodate shades (χρόαι).
-These are similar to the permament accidental, but impact more than one pitch.
+The Ajem is also placed on Ga, where it doesn't alter Ga itself but raises Bou
+so that it is 6 moria beneath Ga. The effect of an accidental isn't always upon
+the degree on which it is placed, which is why `effect` evaluates an accidental
+to an `AccidentalEffect`. This could be extended to accommodate shades (χρόαι),
+which are similar to the permanent accidental, but impact more than one pitch.
 
 -}
 type Accidental
@@ -146,33 +146,56 @@ stepWithin direction candidates from =
     sits on, and shifts the pitch position of that degree by the signed number
     of moria.
 
+  - `IndirectApplication { steps, moria }`: the accidental sits on one degree,
+    but shifts the pitch position of a different degree by the signed number of
+    moria. The affected degree is `steps` away from the one it sits on, where
+    a negative number is below. The degree on which the accidental sits is
+    unchanged.
+
 -}
 type AccidentalEffect
     = DirectApplication Int
+    | IndirectApplication { steps : Int, moria : Int }
 
 
-{-| The effect of an accidental, e.g., `DirectApplication -4` for the ajem or
-`DirectApplication 2` for `Sharp2`.
+{-| The effect of an accidental placed on a degree.
+
+Transient accidentals are applied directly (`DirectApplication 2` for `Sharp2`).
+The ajem is applied directly to Ζω (`DirectApplication -4`), but on Γα it
+instead raises the degree below, Βου, by 2 moria, which brings it to 6 moria
+beneath Γα (it is otherwise 8 moria beneath in the soft diatonic scale, the only
+scale in which the ajem can be placed on Γα).
+
+Whether the accidental can be placed on the degree at all is not decided here;
+see `PitchPosition.isValidInflection`.
+
 -}
-effect : Accidental -> AccidentalEffect
-effect accidental =
+effect : Accidental -> Degree -> AccidentalEffect
+effect accidental degree =
     case accidental of
         Permanent Ajem ->
-            DirectApplication -4
+            if degree == Ga || degree == Ga_ then
+                IndirectApplication { steps = -1, moria = 2 }
+
+            else
+                DirectApplication -4
 
         Transient attraction ->
             DirectApplication (attractionMoria attraction)
 
 
-{-| The signed size of an accidental in moria: positive for sharps, negative for
-flats. This is the accidental's own nominal size, used for ordering and
-direction; to find how an accidental changes a pitch, use `effect`.
+{-| The signed nominal size of an accidental in moria: positive for sharps,
+negative for flats. This is the accidental's own size, used for ordering; to find
+how an accidental changes pitches when placed on a degree, use `effect`.
 -}
 moriaAdjustment : Accidental -> Int
 moriaAdjustment accidental =
-    case effect accidental of
-        DirectApplication moria ->
-            moria
+    case accidental of
+        Permanent Ajem ->
+            -4
+
+        Transient attraction ->
+            attractionMoria attraction
 
 
 attractionMoria : Attraction -> Int

@@ -3,6 +3,7 @@ module Tests exposing (..)
 import Array
 import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
+import Byzantine.Interval as Interval
 import Byzantine.Martyria as Martyria
 import Byzantine.Mode as Mode exposing (Mode(..))
 import Byzantine.Mode.Signature as Signature
@@ -15,7 +16,9 @@ import Maybe.Extra as Maybe
 import Model
 import Model.AudioSettings as AudioSettings
 import Model.DegreeDataDict as DegreeDataDict
+import Model.PitchSpaceData as PitchSpaceData
 import Model.PitchState as PitchState exposing (IsonStatus(..), ProposedAccidental(..))
+import Movement
 import Test exposing (Test, describe, test)
 import Update exposing (Msg(..))
 
@@ -143,10 +146,30 @@ accidentalTests =
             \_ ->
                 Accidental.moriaAdjustment (Permanent Ajem)
                     |> Expect.equal -4
-        , test "the ajem directly applies -4 moria" <|
+        , test "the ajem directly applies -4 moria on Ζω" <|
             \_ ->
-                Accidental.effect (Permanent Ajem)
-                    |> Expect.equal (Accidental.DirectApplication -4)
+                [ Zo, Zo_ ]
+                    |> List.map (Accidental.effect (Permanent Ajem))
+                    |> Expect.equalLists (List.repeat 2 (Accidental.DirectApplication -4))
+        , test "the ajem raises the degree below by 2 moria on Γα" <|
+            \_ ->
+                [ Ga, Ga_ ]
+                    |> List.map (Accidental.effect (Permanent Ajem))
+                    |> Expect.equalLists
+                        (List.repeat 2 (Accidental.IndirectApplication { steps = -1, moria = 2 }))
+        , test "a transient accidental is applied directly wherever it is placed" <|
+            \_ ->
+                Degree.gamutList
+                    |> List.concatMap
+                        (\degree ->
+                            Accidental.all
+                                |> List.filter
+                                    (\accidental ->
+                                        Accidental.effect accidental degree
+                                            /= Accidental.DirectApplication (Accidental.moriaAdjustment accidental)
+                                    )
+                        )
+                    |> Expect.equalLists []
         , test "toString and fromString round-trip for every accidental, including the ajem" <|
             \_ ->
                 (Permanent Ajem :: Accidental.all)
@@ -576,9 +599,14 @@ actualStaysShort c =
         positionAt index state =
             PitchPosition.pitchPositions c.scale
                 |> Array.get index
-                |> Maybe.map (\position -> Maybe.unwrap position (PitchPosition.inflect position) state)
+                |> Maybe.map
+                    (\position ->
+                        Maybe.unwrap position
+                            (\accidental -> PitchPosition.shift (Accidental.moriaAdjustment accidental) position)
+                            state
+                    )
     in
-    PitchPosition.staysShortOfNeighbor c.accidental
+    PitchPosition.staysShortOfNeighbor (Accidental.moriaAdjustment c.accidental)
         { below = positionAt (c.index - 1) c.belowState
         , above = positionAt (c.index + 1) c.aboveState
         }
@@ -800,16 +828,16 @@ ajemInflectionTests =
                 |> List.filter (\degree -> PitchPosition.isValidInflection scale ajem degree)
     in
     describe "ajem inflection"
-        [ test "is valid only on Zo and Zo_ in the soft diatonic scale" <|
+        [ test "is valid only on Zo, Ga, Zo_, and Ga_ in the soft diatonic scale" <|
             \_ ->
                 validPlaces SoftDiatonic
-                    |> Expect.equalLists [ Zo, Zo_ ]
+                    |> Expect.equalLists [ Zo, Ga, Zo_, Ga_ ]
         , test "is not valid in any other scale" <|
             \_ ->
                 [ HardDiatonic, SoftChromatic, HardChromatic ]
                     |> List.concatMap validPlaces
                     |> Expect.equalLists []
-        , test "is valid for a mode only on Zo and Zo_, when the mode uses the soft diatonic scale" <|
+        , test "is valid for a mode only on Zo, Ga, Zo_, and Ga_, when the mode uses the soft diatonic scale" <|
             \_ ->
                 Mode.all
                     |> List.filter
@@ -820,12 +848,306 @@ ajemInflectionTests =
                                         |> List.filter (Mode.isValidInflection mode ajem)
                             in
                             if (Mode.data mode).scale == SoftDiatonic then
-                                places /= [ Zo, Zo_ ]
+                                places /= [ Zo, Ga, Zo_, Ga_ ]
 
                             else
                                 not (List.isEmpty places)
                         )
                     |> Expect.equalLists []
+        ]
+
+
+{-| The ajem on Γα doesn't alter Γα, but raises Βου so that it is 6 moria beneath Γα.
+-}
+ajemOnGaPositionTests : Test
+ajemOnGaPositionTests =
+    let
+        ajem =
+            Permanent Ajem
+
+        naturalPosition degree =
+            PitchPosition.pitchPosition SoftDiatonic degree Nothing
+                |> PitchPosition.unwrap
+
+        positionWith accidentals degree =
+            PitchPosition.pitchPositionIn SoftDiatonic
+                (\placedOn -> List.Extra.find (Tuple.first >> (==) placedOn) accidentals |> Maybe.map Tuple.second)
+                degree
+                |> PitchPosition.unwrap
+
+        withAjemOn placedOn =
+            positionWith [ ( placedOn, ajem ) ]
+
+        movedBy placedOn =
+            Degree.gamutList
+                |> List.filter (\degree -> withAjemOn placedOn degree /= naturalPosition degree)
+    in
+    describe "the ajem on Γα"
+        [ test "raises Bou to 6 moria beneath Ga" <|
+            \_ ->
+                ( withAjemOn Ga Bou, withAjemOn Ga Ga )
+                    |> Expect.equal ( 66, 72 )
+        , test "raises Bou_ to 6 moria beneath Ga_" <|
+            \_ ->
+                ( withAjemOn Ga_ Bou_, withAjemOn Ga_ Ga_ )
+                    |> Expect.equal ( 138, 144 )
+        , test "affects only the degree below" <|
+            \_ ->
+                ( movedBy Ga, movedBy Ga_ )
+                    |> Expect.equal ( [ Bou ], [ Bou_ ] )
+        , test "does not alter Γα itself when considered in isolation" <|
+            \_ ->
+                PitchPosition.pitchPosition SoftDiatonic Ga (Just ajem)
+                    |> PitchPosition.unwrap
+                    |> Expect.equal (naturalPosition Ga)
+        , test "stacks with an accidental on the degree below" <|
+            \_ ->
+                positionWith [ ( Ga, ajem ), ( Bou, Transient Sharp4 ) ] Bou
+                    |> Expect.equal 70
+        , test "the ajem on Zo still lowers Zo by 4 moria, and nothing else" <|
+            \_ ->
+                ( withAjemOn Zo Zo, movedBy Zo )
+                    |> Expect.equal ( 30, [ Zo ] )
+        , test "a sharp that would reach Γα once Bou has been raised is an inversion" <|
+            \_ ->
+                let
+                    staysShort sharp =
+                        PitchPosition.staysShortOfNeighborsIn
+                            (\degree ->
+                                PitchPosition.pitchPositionIn SoftDiatonic
+                                    (\placedOn ->
+                                        if placedOn == Ga then
+                                            Just ajem
+
+                                        else if placedOn == Bou then
+                                            Just (Transient sharp)
+
+                                        else
+                                            Nothing
+                                    )
+                                    degree
+                            )
+                            (Transient sharp)
+                            Bou
+                in
+                ( staysShort Sharp4, staysShort Sharp6 )
+                    |> Expect.equal ( True, False )
+        ]
+
+
+ajemOnGaPitchSpaceTests : Test
+ajemOnGaPitchSpaceTests =
+    let
+        initialModel =
+            Model.init
+                { userAgent = "", isMobileDevice = False, hasTouchScreen = False }
+                { width = 1000, height = 800 }
+                Nothing
+                False
+
+        send msg model =
+            Update.update msg model |> Tuple.first
+
+        applyTo accidental degree =
+            send (SelectProposedAccidental (Apply accidental))
+                >> send (PitchButtonClicked degree)
+
+        appliedAt degree model =
+            DegreeDataDict.get degree model.pitchState.appliedAccidentals
+
+        positionAt degree model =
+            DegreeDataDict.get degree model.pitchSpaceData.pitchPositions
+                |> PitchPosition.unwrap
+
+        intervalSizeBetween from to model =
+            PitchSpaceData.intervalsWithVisibility SoftDiatonic model.pitchSpaceData
+                |> List.filter
+                    (\( interval, _ ) ->
+                        Pitch.unwrapDegree interval.from == from && Pitch.unwrapDegree interval.to == to
+                    )
+                |> List.map (Tuple.first >> Interval.unwrapSize)
+
+        ajem =
+            Permanent Ajem
+
+        withAjemOnGa =
+            applyTo ajem Ga initialModel
+    in
+    describe "the ajem on Γα in the pitch space"
+        [ test "is applied" <|
+            \_ ->
+                appliedAt Ga withAjemOnGa
+                    |> Expect.equal (Just ajem)
+        , test "raises the position of Bou, leaving Pa and Ga" <|
+            \_ ->
+                ( positionAt Pa withAjemOnGa, positionAt Bou withAjemOnGa, positionAt Ga withAjemOnGa )
+                    |> Expect.equal ( 54, 66, 72 )
+        , test "makes the pitch of Bou affected, without an accidental of its own" <|
+            \_ ->
+                DegreeDataDict.get Bou withAjemOnGa.pitchSpaceData.pitches
+                    |> Expect.equal (Pitch.affectedBy 2 (Pitch.natural Bou))
+        , test "does not affect the pitch of Ga" <|
+            \_ ->
+                DegreeDataDict.get Ga withAjemOnGa.pitchSpaceData.pitches
+                    |> Expect.equal (Pitch.from SoftDiatonic (Just ajem) Ga)
+        , test "is the current pitch's own position when Bou is selected" <|
+            \_ ->
+                withAjemOnGa
+                    |> send (PitchButtonClicked Bou)
+                    |> (\model -> PitchState.currentPitch model.modeSettings model.pitchState)
+                    |> Maybe.map (Pitch.position SoftDiatonic >> PitchPosition.unwrap)
+                    |> Expect.equal (Just 66)
+        , test "is reflected in the sizes of the intervals around Bou" <|
+            \_ ->
+                ( intervalSizeBetween Pa Bou withAjemOnGa, intervalSizeBetween Bou Ga withAjemOnGa )
+                    |> Expect.equal ( [ 12 ], [ 6 ] )
+        , test "sizes every interval as the difference between the pitch positions" <|
+            \_ ->
+                PitchSpaceData.intervalsWithVisibility SoftDiatonic withAjemOnGa.pitchSpaceData
+                    |> List.filter
+                        (\( interval, _ ) ->
+                            Interval.unwrapSize interval
+                                /= (positionAt (Pitch.unwrapDegree interval.to) withAjemOnGa
+                                        - positionAt (Pitch.unwrapDegree interval.from) withAjemOnGa
+                                   )
+                        )
+                    |> List.length
+                    |> Expect.equal 0
+        , test "is reflected in the position of Bou for playback" <|
+            \_ ->
+                PitchState.appliedPositions withAjemOnGa.modeSettings withAjemOnGa.pitchState
+                    |> DegreeDataDict.get Bou
+                    |> PitchPosition.unwrap
+                    |> Expect.equal 66
+        , test "is removed by an explicit cancel, restoring Bou" <|
+            \_ ->
+                withAjemOnGa
+                    |> send (SelectProposedAccidental CancelAccidental)
+                    |> send (PitchButtonClicked Ga)
+                    |> positionAt Bou
+                    |> Expect.equal 64
+        , test "is reflected in the visible range when Bou_ ends the range" <|
+            \_ ->
+                initialModel
+                    |> send (SetRangeEnd (String.fromInt (Degree.indexOf Bou_)))
+                    |> applyTo ajem Ga_
+                    |> send (PitchButtonClicked Pa)
+                    |> (\model -> PitchPosition.unwrap model.pitchSpaceData.visibleRange.endPosition)
+                    |> Expect.equal 138
+        , test "is not blocked by a transient accidental on the degree being left" <|
+            \_ ->
+                initialModel
+                    |> applyTo (Transient Sharp6) Bou
+                    |> applyTo ajem Ga
+                    |> appliedAt Ga
+                    |> Expect.equal (Just ajem)
+        , test "allows a sharp on Bou that stays short of Ga" <|
+            \_ ->
+                withAjemOnGa
+                    |> applyTo (Transient Sharp4) Bou
+                    |> appliedAt Bou
+                    |> Expect.equal (Just (Transient Sharp4))
+        , test "does not allow a sharp on Bou that would reach Ga" <|
+            \_ ->
+                withAjemOnGa
+                    |> applyTo (Transient Sharp6) Bou
+                    |> appliedAt Bou
+                    |> Expect.equal Nothing
+        , describe "when proposed for a movement to Γα"
+            [ test "previews Bou, in the positions and in the intervals, but does not apply it" <|
+                \_ ->
+                    let
+                        proposed =
+                            initialModel
+                                |> send (PitchButtonClicked Pa)
+                                |> send (SelectProposedAccidental (Apply ajem))
+                                |> send (SelectProposedMovement (Movement.AscendTo (Pitch.natural Ga)))
+                    in
+                    ( positionAt Bou proposed
+                    , intervalSizeBetween Bou Ga proposed
+                    , DegreeDataDict.get Bou proposed.pitchSpaceData.pitches
+                    )
+                        |> Expect.equal ( 66, [ 6 ], Pitch.natural Bou )
+            ]
+        ]
+
+
+{-| Pitches affected by an accidental on another degree carry the shift, so
+intervals can still be determined from the pitches alone.
+-}
+affectedPitchTests : Test
+affectedPitchTests =
+    let
+        bouAffected =
+            Pitch.affectedBy 2 (Pitch.natural Bou)
+
+        gaWithAjem =
+            Pitch.from SoftDiatonic (Just (Permanent Ajem)) Ga
+
+        position pitch =
+            Pitch.position SoftDiatonic pitch |> PitchPosition.unwrap
+
+        interval =
+            Interval.create SoftDiatonic bouAffected gaWithAjem
+    in
+    describe "pitches affected by an accidental on another degree"
+        [ test "are positioned with the shift" <|
+            \_ ->
+                ( position (Pitch.natural Bou), position bouAffected )
+                    |> Expect.equal ( 64, 66 )
+        , test "keep the degree and have no accidental of their own" <|
+            \_ ->
+                ( Pitch.unwrapDegree bouAffected, Pitch.unwrapAccidental bouAffected, Pitch.isInflected bouAffected )
+                    |> Expect.equal ( Bou, Nothing, False )
+        , test "keep an accidental of their own, and add its effect to the shift" <|
+            \_ ->
+                Pitch.inflected SoftDiatonic (Transient Sharp4) Bou
+                    |> Result.map (Pitch.affectedBy 2)
+                    |> Result.map (\pitch -> ( Pitch.unwrapAccidental pitch, position pitch ))
+                    |> Expect.equal (Ok ( Just (Transient Sharp4), 70 ))
+        , test "shifts accumulate, and cancelling them out leaves the original pitch" <|
+            \_ ->
+                ( position (Pitch.affectedBy 2 bouAffected)
+                , Pitch.affectedBy -2 bouAffected == Pitch.natural Bou
+                )
+                    |> Expect.equal ( 68, True )
+        , test "encode and decode round-trip, with and without an accidental of their own" <|
+            \_ ->
+                [ bouAffected
+                , Pitch.affectedBy -2 (Pitch.natural Zo_)
+                , Pitch.inflected SoftDiatonic (Transient Sharp4) Bou |> Result.map (Pitch.affectedBy 2) |> Result.withDefault bouAffected
+                ]
+                    |> List.filter
+                        (\pitch ->
+                            (Pitch.encode SoftDiatonic pitch |> Pitch.decode) /= Ok ( SoftDiatonic, pitch )
+                        )
+                    |> Expect.equalLists []
+        , test "decode fails for a malformed shift" <|
+            \_ ->
+                Pitch.decode "ds|a|Bou|two|none"
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , test "decode fails for an accidental that isn't valid for the degree" <|
+            \_ ->
+                Pitch.decode "ds|a|Pa|2|ajem"
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , test "an interval from an affected pitch is sized by the pitches alone" <|
+            \_ ->
+                Interval.unwrapSize interval
+                    |> Expect.equal 6
+        , test "the interval encodes and decodes, verifying its size" <|
+            \_ ->
+                Interval.encode SoftDiatonic interval
+                    |> Interval.decode
+                    |> Expect.equal (Ok interval)
+        , test "the interval does not decode if its size disagrees with the pitches" <|
+            \_ ->
+                Interval.encode SoftDiatonic interval
+                    |> String.replace "~6~" "~8~"
+                    |> Interval.decode
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
         ]
 
 
@@ -835,46 +1157,46 @@ pitchPositionTests =
         base =
             PitchPosition.pitchPosition SoftDiatonic Di Nothing
 
-        shifted accidental =
-            PitchPosition.inflect base accidental
+        shifted moria =
+            PitchPosition.shift moria base
 
         neighbors =
-            { below = Just (shifted (Transient Flat8)), above = Just (shifted (Transient Sharp8)) }
+            { below = Just (shifted -8), above = Just (shifted 8) }
     in
     describe "PitchPosition.staysShortOfNeighbor"
         [ test "a sharp short of the neighbor above is allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Sharp6) neighbors (shifted (Transient Sharp6))
+                PitchPosition.staysShortOfNeighbor 6 neighbors (shifted 6)
                     |> Expect.equal True
         , test "a sharp reaching the neighbor above is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Sharp8) neighbors (shifted (Transient Sharp8))
+                PitchPosition.staysShortOfNeighbor 8 neighbors (shifted 8)
                     |> Expect.equal False
         , test "a flat short of the neighbor below is allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Flat6) neighbors (shifted (Transient Flat6))
+                PitchPosition.staysShortOfNeighbor -6 neighbors (shifted -6)
                     |> Expect.equal True
         , test "a flat reaching the neighbor below is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Flat8) neighbors (shifted (Transient Flat8))
+                PitchPosition.staysShortOfNeighbor -8 neighbors (shifted -8)
                     |> Expect.equal False
         , test "a sharp with no neighbor above is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Sharp2)
+                PitchPosition.staysShortOfNeighbor 2
                     { neighbors | above = Nothing }
-                    (shifted (Transient Sharp2))
+                    (shifted 2)
                     |> Expect.equal False
         , test "a flat with no neighbor below is not allowed" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Flat2)
+                PitchPosition.staysShortOfNeighbor -2
                     { neighbors | below = Nothing }
-                    (shifted (Transient Flat2))
+                    (shifted -2)
                     |> Expect.equal False
         , test "only the neighbor in the direction of inflection matters" <|
             \_ ->
-                PitchPosition.staysShortOfNeighbor (Transient Sharp2)
+                PitchPosition.staysShortOfNeighbor 2
                     { neighbors | below = Nothing }
-                    (shifted (Transient Sharp2))
+                    (shifted 2)
                     |> Expect.equal True
         ]
 

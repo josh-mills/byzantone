@@ -1,4 +1,4 @@
-module Model.ModeSettings exposing (ModeSettings, initialModeSettings, isValidInflection, mode, pitchFrom, range, relevantAccidentals, scale, signature)
+module Model.ModeSettings exposing (ModeSettings, initialModeSettings, isValidInflection, mode, pitch, pitchFrom, pitchPositions, pitches, range, relevantAccidentals, scale, signature)
 
 {-| User-controlled settings for the mode. Minimalist at present, but this will
 expand as the capability to select actual modes (beyond just a base scale) is
@@ -10,9 +10,10 @@ import Byzantine.Degree exposing (Degree(..))
 import Byzantine.Mode as Mode exposing (Mode, Range)
 import Byzantine.Mode.Signature exposing (Signature)
 import Byzantine.Pitch as Pitch exposing (Pitch)
-import Byzantine.PitchPosition as PitchPosition
+import Byzantine.PitchPosition as PitchPosition exposing (PitchPosition)
 import Byzantine.Scale exposing (Scale(..))
 import ModeBuilder exposing (Selection(..))
+import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
 
 
 type alias ModeSettings =
@@ -123,3 +124,55 @@ pitchFrom modeSettings =
 
         Nothing ->
             Pitch.from (scale modeSettings)
+
+
+{-| The pitch of a single degree, given the accidental (if any) placed on each
+degree (see `pitches`).
+-}
+pitch : ModeSettings -> (Degree -> Maybe Accidental) -> Degree -> Pitch
+pitch modeSettings accidentalAt degree =
+    let
+        effectiveAccidentalAt placedOn =
+            pitchFrom modeSettings (accidentalAt placedOn) placedOn
+                |> Pitch.unwrapAccidental
+    in
+    pitchFrom modeSettings (accidentalAt degree) degree
+        |> Pitch.affectedBy (PitchPosition.shiftFromOthers effectiveAccidentalAt degree)
+
+
+{-| The pitch of every degree, given the accidental (if any) placed on each
+degree. An accidental has no effect where it isn't valid for the degree (see
+`pitchFrom`). Accidentals placed on other degrees are taken into account: for
+example, the ajem placed on Γα makes the pitch of Βου an affected pitch (see
+`Pitch.affectedBy`).
+-}
+pitches : ModeSettings -> (Degree -> Maybe Accidental) -> DegreeDataDict Pitch
+pitches modeSettings accidentalAt =
+    let
+        ownPitches =
+            DegreeDataDict.init
+                (\degree -> pitchFrom modeSettings (accidentalAt degree) degree)
+
+        effectiveAccidentalAt degree =
+            DegreeDataDict.get degree ownPitches |> Pitch.unwrapAccidental
+    in
+    DegreeDataDict.init
+        (\degree ->
+            DegreeDataDict.get degree ownPitches
+                |> Pitch.affectedBy (PitchPosition.shiftFromOthers effectiveAccidentalAt degree)
+        )
+
+
+{-| The pitch position of every degree, given the accidental (if any) placed on
+each degree. This is the position of each of the `pitches`.
+-}
+pitchPositions : ModeSettings -> (Degree -> Maybe Accidental) -> DegreeDataDict PitchPosition
+pitchPositions modeSettings accidentalAt =
+    let
+        allPitches =
+            pitches modeSettings accidentalAt
+    in
+    DegreeDataDict.init
+        (\degree ->
+            Pitch.position (scale modeSettings) (DegreeDataDict.get degree allPitches)
+        )

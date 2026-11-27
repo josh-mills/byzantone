@@ -138,7 +138,7 @@ viewIntervals pitchSpaceData modeSettings pitchState =
             :: listAttributes pitchSpaceData.display
         )
         (List.map (viewInterval pitchSpaceData modeSettings pitchState)
-            (PitchSpaceData.intervalsWithVisibility (ModeSettings.scale modeSettings) pitchSpaceData pitchState.proposedMovement)
+            (PitchSpaceData.intervalsWithVisibility (ModeSettings.scale modeSettings) pitchSpaceData)
         )
 
 
