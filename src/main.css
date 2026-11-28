@@ -49,6 +49,10 @@
     top: calc(anchor(top) + 12px);
 }
 
+.pitch-button-accidental.ajem {
+    top: calc(anchor(top) + 24px);
+}
+
 animated-height {
     display: block;
     overflow: hidden;
