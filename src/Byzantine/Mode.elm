@@ -25,7 +25,7 @@ TODO: verify signatures.
 
 -}
 
-import Byzantine.Accidental as Accidental exposing (Accidental(..), Attraction(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
 import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Mode.Classification exposing (Classification(..), Ordinal(..))
 import Byzantine.Mode.Genre exposing (Genre(..))
@@ -282,6 +282,7 @@ type alias ModeData =
     , range : Range
     , recitingTone : Degree
     , possibleInflections : DegreeDataDict (Maybe Inflection)
+    , ajemApplications : List Degree
     }
 
 
@@ -335,8 +336,8 @@ isValidInflection mode accidental degree =
     in
     PitchPosition.isValidInflection modeData.scale accidental degree
         && (case accidental of
-                Permanent _ ->
-                    True
+                Permanent Ajem ->
+                    List.member degree modeData.ajemApplications
 
                 Transient attraction ->
                     DegreeDataDict.get degree modeData.possibleInflections
@@ -430,6 +431,7 @@ authenticOne_Ke_Papadic =
             , { degree = Bou, attractions = [ Sharp2 ] }
             , { degree = Ke, attractions = [ Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -462,6 +464,7 @@ authenticOne_Pa_Eirmologic =
             , { degree = Di, attractions = [ Flat4 ] }
             , { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -499,6 +502,7 @@ authenticOne_Pa_Sticheraric =
             , { degree = Zo, attractions = [ Flat4 ] }
             , { degree = KE, attractions = [ Flat2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -530,6 +534,7 @@ authenticOne_Pa_Papadic =
             , { degree = Zo, attractions = [ Flat4 ] }
             , { degree = KE, attractions = [ Flat2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -576,6 +581,7 @@ authenticTwo_Di =
             , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, attractions = [ Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -618,6 +624,7 @@ authenticThree_Ga_Eirmologic =
             , { degree = Zo_, attractions = [ Flat4 ] }
             , { degree = Pa, attractions = [ Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -654,6 +661,7 @@ authenticThree_Ga_Papadic =
             [ { degree = Ke, attractions = [ Sharp2 ] }
             , { degree = Bou_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -695,6 +703,7 @@ authenticFour_Bou_Legetos =
             , { degree = Ke, attractions = [ Flat2, Sharp4 ] }
             , { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -739,6 +748,7 @@ authenticFour_Di_Agia =
             , { degree = Ni_, attractions = [ Sharp4, Sharp6 ] }
             , { degree = Bou_, attractions = [ Sharp2 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -775,6 +785,7 @@ authenticFour_Pa_Sticheraric =
             , { degree = Ke, attractions = [ Flat2, Sharp2, Sharp4 ] }
             , { degree = Zo_, attractions = [ Flat4, Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -807,6 +818,7 @@ authenticFour_DiBou =
             , { degree = Pa, attractions = [ Sharp4, Sharp6, Sharp8 ] }
             , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -844,6 +856,7 @@ plagalOne_Pa_Sticheraric =
             [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
             , { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = [ Zo_ ]
     }
 
 
@@ -884,6 +897,7 @@ plagalOne_Pa_Papadic =
             , { degree = Di, attractions = [ Flat4 ] }
             , { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = [ Zo_ ]
     }
 
 
@@ -916,6 +930,7 @@ plagalOne_Ke_Eirmologic =
             , { degree = Ni_, attractions = [ Sharp2, Sharp4 ] }
             , { degree = Ga_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -950,6 +965,7 @@ plagalOne_Pa_Pentaphone =
         inflections
             [ { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -992,6 +1008,7 @@ plagalOne_Pa_Phrygian =
             , { degree = Zo_, attractions = [ Flat4 ] }
             , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1031,6 +1048,7 @@ plagalOne_Pa_Minor =
             [ { degree = Ni, attractions = [ Sharp6 ] }
             , { degree = Di, attractions = [ Sharp2 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1071,6 +1089,7 @@ plagalTwo_Pa =
             [ { degree = Ni, attractions = [ Sharp2, Sharp4, Sharp6 ] }
             , { degree = Ga, attractions = [ Flat2 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1104,6 +1123,7 @@ plagalTwo_Di =
             , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
             , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1137,6 +1157,7 @@ plagalTwo_Di_Triphone =
     , recitingTone = Di
     , possibleInflections =
         inflections []
+    , ajemApplications = []
     }
 
 
@@ -1176,6 +1197,7 @@ plagalThree_Ga =
             , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
             , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1220,6 +1242,7 @@ plagalThree_Zo =
             [ { degree = Ke, attractions = [ Sharp4, Sharp6 ] }
             , { degree = Ga, attractions = [ Sharp2 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1257,6 +1280,7 @@ plagalThree_Zo_Hard =
             , { degree = Di, attractions = [ Sharp4 ] }
             , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1291,6 +1315,7 @@ plagalFour_Ni =
             , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
             , { degree = Zo_, attractions = [ Flat4 ] }
             ]
+    , ajemApplications = []
     }
 
 
@@ -1330,4 +1355,5 @@ plagalFour_Ga =
             , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
             , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
             ]
+    , ajemApplications = []
     }
