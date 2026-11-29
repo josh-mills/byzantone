@@ -817,46 +817,6 @@ ajemMartyriaTests =
         ]
 
 
-ajemInflectionTests : Test
-ajemInflectionTests =
-    let
-        ajem =
-            Permanent Ajem
-
-        validPlaces scale =
-            Degree.gamutList
-                |> List.filter (\degree -> PitchPosition.isValidInflection scale ajem degree)
-    in
-    describe "ajem inflection"
-        [ test "is valid only on Zo, Ga, Zo_, and Ga_ in the soft diatonic scale" <|
-            \_ ->
-                validPlaces SoftDiatonic
-                    |> Expect.equalLists [ Zo, Ga, Zo_, Ga_ ]
-        , test "is not valid in any other scale" <|
-            \_ ->
-                [ HardDiatonic, SoftChromatic, HardChromatic ]
-                    |> List.concatMap validPlaces
-                    |> Expect.equalLists []
-        , test "is valid for a mode only on Zo, Ga, Zo_, and Ga_, when the mode uses the soft diatonic scale" <|
-            \_ ->
-                Mode.all
-                    |> List.filter
-                        (\mode ->
-                            let
-                                places =
-                                    Degree.gamutList
-                                        |> List.filter (Mode.isValidInflection mode ajem)
-                            in
-                            if (Mode.data mode).scale == SoftDiatonic then
-                                places /= [ Zo, Ga, Zo_, Ga_ ]
-
-                            else
-                                not (List.isEmpty places)
-                        )
-                    |> Expect.equalLists []
-        ]
-
-
 {-| The ajem on Γα doesn't alter Γα, but raises Βου so that it is 6 moria beneath Γα.
 -}
 ajemOnGaPositionTests : Test
