@@ -1047,12 +1047,6 @@ ajemOnGaPitchSpaceTests =
                     |> applyTo (Transient Sharp4) Bou
                     |> appliedAt Bou
                     |> Expect.equal (Just (Transient Sharp4))
-        , test "does not allow a sharp on Bou that would reach Ga" <|
-            \_ ->
-                withAjemOnGa
-                    |> applyTo (Transient Sharp6) Bou
-                    |> appliedAt Bou
-                    |> Expect.equal Nothing
         , describe "when proposed for a movement to Γα"
             [ test "previews Bou, in the positions and in the intervals, but does not apply it" <|
                 \_ ->
@@ -1099,12 +1093,6 @@ affectedPitchTests =
             \_ ->
                 ( Pitch.unwrapDegree bouAffected, Pitch.unwrapAccidental bouAffected, Pitch.isInflected bouAffected )
                     |> Expect.equal ( Bou, Nothing, False )
-        , test "keep an accidental of their own, and add its effect to the shift" <|
-            \_ ->
-                Pitch.inflected SoftDiatonic (Transient Sharp4) Bou
-                    |> Result.map (Pitch.affectedBy 2)
-                    |> Result.map (\pitch -> ( Pitch.unwrapAccidental pitch, position pitch ))
-                    |> Expect.equal (Ok ( Just (Transient Sharp4), 70 ))
         , test "shifts accumulate, and cancelling them out leaves the original pitch" <|
             \_ ->
                 ( position (Pitch.affectedBy 2 bouAffected)

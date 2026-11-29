@@ -44,7 +44,6 @@ import Byzantine.Accidental as Accidental exposing (Accidental)
 import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.PitchPosition as PitchPosition exposing (PitchPosition)
 import Byzantine.Scale as Scale exposing (Scale)
-import Maybe.Extra as Maybe
 import Tuple.Trio as Trio
 
 
@@ -55,9 +54,7 @@ import Tuple.Trio as Trio
   - `Inflected`: an accidental placed on the degree itself.
 
   - `Affected`: an accidental placed on a _different_ degree shifts this one by
-    a number of moria (for example, the ajem on Γα raises Βου), optionally
-    along with an accidental placed on the degree itself. Since the shift is part
-    of the pitch, its position is determined by the pitch alone.
+    a number of moria (for example, the ajem on Γα raises Βου).
 
 Use `affectedBy` to construct an `Affected` pitch.
 
@@ -65,7 +62,7 @@ Use `affectedBy` to construct an `Affected` pitch.
 type Pitch
     = Natural Degree
     | Inflected Accidental Degree
-    | Affected Int (Maybe Accidental) Degree
+    | Affected Int Degree
 
 
 
@@ -90,11 +87,11 @@ encode scale pitch =
         Inflected accidental degree ->
             [ "i", Degree.toString degree, Accidental.toString accidental ]
 
-        Affected moria maybeAccidental degree ->
+        Affected moria degree ->
             [ "a"
             , Degree.toString degree
             , String.fromInt moria
-            , Maybe.unwrap noAccidentalCode Accidental.toString maybeAccidental
+            , noAccidentalCode
             ]
     )
         |> (::) (Scale.encode scale)
@@ -237,11 +234,17 @@ applyAccidental scale pitch maybeAccidental =
                 Natural degree
 
 
-{-| The pitch, further affected by the accidentals placed on other degrees,
+{-| ~~The pitch, further affected by the accidentals placed on other degrees,
 which shift it by a signed number of moria. For example, the ajem placed on Γα
 shifts Βου by 2 moria. Any accidental placed on the degree itself is kept, and
 the shifts accumulate. A total shift of zero leaves a `Natural` or `Inflected`
-pitch.
+pitch.~~
+
+TODO: Initial (AI) implentation assumed that a pitch could both have its own
+accidental plus be affected by another. The double effect has been removed, but
+this function remains. I'd like to see if we could improve the API to make it a
+bit more theoretically consistent and elegant.
+
 -}
 affectedBy : Int -> Pitch -> Pitch
 affectedBy moria pitch =
@@ -254,8 +257,8 @@ affectedBy moria pitch =
                 Inflected accidental degree_ ->
                     ( 0, Just accidental, degree_ )
 
-                Affected shiftSoFar_ maybeAccidental_ degree_ ->
-                    ( shiftSoFar_, maybeAccidental_, degree_ )
+                Affected shiftSoFar_ degree_ ->
+                    ( shiftSoFar_, Nothing, degree_ )
 
         totalShift =
             shiftSoFar + moria
@@ -268,7 +271,7 @@ affectedBy moria pitch =
             Inflected accidental degree
 
         _ ->
-            Affected totalShift maybeAccidental degree
+            Affected totalShift degree
 
 
 
@@ -284,7 +287,7 @@ unwrapDegree pitch =
         Inflected _ degree ->
             degree
 
-        Affected _ _ degree ->
+        Affected _ degree ->
             degree
 
 
@@ -300,8 +303,8 @@ unwrapAccidental pitch =
         Inflected accidental _ ->
             Just accidental
 
-        Affected _ maybeAccidental _ ->
-            maybeAccidental
+        Affected _ _ ->
+            Nothing
 
 
 
@@ -324,10 +327,8 @@ toString pitch =
         Inflected accidental degree ->
             Degree.toString degree ++ " " ++ Accidental.toString accidental
 
-        Affected moria maybeAccidental degree ->
-            Maybe.unwrap (Degree.toString degree)
-                (\accidental -> Degree.toString degree ++ " " ++ Accidental.toString accidental)
-                maybeAccidental
+        Affected moria degree ->
+            Degree.toString degree
                 ++ " (shifted "
                 ++ (if moria > 0 then
                         "+"
@@ -350,7 +351,7 @@ position scale pitch =
             PitchPosition.pitchPosition scale (unwrapDegree pitch) (unwrapAccidental pitch)
     in
     case pitch of
-        Affected moria _ _ ->
+        Affected moria _ ->
             PitchPosition.shift moria ownPosition
 
         _ ->
