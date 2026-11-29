@@ -20,7 +20,7 @@ of the modes is more complex.
 
 -}
 
-import Byzantine.Accidental exposing (Accidental(..))
+import Byzantine.Accidental exposing (Accidental(..), Attraction(..))
 import Byzantine.Degree exposing (Degree(..))
 import Byzantine.Pitch as Pitch exposing (Pitch)
 import Byzantine.Scale exposing (Scale(..))
@@ -136,7 +136,7 @@ basesFor classification =
         Plagal ModeThree ->
             [ Pitch.natural Ga |> Just
             , Pitch.natural Zo_ |> Just
-            , Pitch.inflected Enharmonic Flat4 Zo_ |> Result.toMaybe
+            , Pitch.inflected HardDiatonic (Transient Flat4) Zo_ |> Result.toMaybe
             ]
                 |> Maybe.Extra.values
 

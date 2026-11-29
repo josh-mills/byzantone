@@ -9,7 +9,9 @@ module Byzantine.Martyria exposing
 representing a note within the context of a given modal context.
 -}
 
+import Byzantine.Accidental exposing (Accidental(..), Ajem(..))
 import Byzantine.Degree exposing (Degree(..))
+import Byzantine.Pitch as Pitch exposing (Pitch)
 import Byzantine.Scale exposing (Scale(..))
 
 
@@ -47,22 +49,38 @@ type ModalSignature
     | NenanoSoft
 
 
-{-| Construct the maryria for a given scale and degree.
+{-| Construct the martyria for a given scale and pitch. The pitch's degree gives
+the note, and the scale gives its modal signature, unless a permanent accidental
+on the pitch overrides it: the ajem makes the signature `NaNa`.
 -}
-for : Scale -> Degree -> Martyria
-for scale degree =
+for : Scale -> Pitch -> Martyria
+for scale pitch =
+    let
+        degree =
+            Pitch.unwrapDegree pitch
+    in
+    case Pitch.unwrapAccidental pitch of
+        Just (Permanent Ajem) ->
+            Martyria degree NaNa
+
+        _ ->
+            forDegree scale degree
+
+
+forDegree : Scale -> Degree -> Martyria
+forDegree scale degree =
     case scale of
-        Diatonic ->
+        SoftDiatonic ->
             Martyria degree (diatonicSignature degree)
 
-        HardChromatic ->
-            Martyria degree (hardChromaticSignature degree)
+        HardDiatonic ->
+            Martyria degree (enharmonicSignature degree)
 
         SoftChromatic ->
             Martyria degree (softChromaticSignature degree)
 
-        Enharmonic ->
-            Martyria degree (enharmonicSignature degree)
+        HardChromatic ->
+            Martyria degree (hardChromaticSignature degree)
 
 
 diatonicSignature : Degree -> ModalSignature

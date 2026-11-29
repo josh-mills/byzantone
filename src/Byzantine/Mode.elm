@@ -1,7 +1,7 @@
 module Byzantine.Mode exposing
     ( Mode(..), toString, all
-    , ModeData, data
-    , Inflection
+    , ModeData, data, Range
+    , Inflection, isValidInflection, relevantAccidentals, pitchFrom
     )
 
 {-| Data structure to capture modal characteristics.
@@ -16,33 +16,39 @@ TODO: verify signatures.
 
 # Mode Data
 
-@docs ModeData, data
+@docs ModeData, data, Range
 
 
 ## Melodic Attractions
 
-@docs Inflection
+@docs Inflection, isValidInflection, relevantAccidentals, pitchFrom
 
 -}
 
-import Byzantine.Accidental exposing (Accidental(..))
-import Byzantine.Degree exposing (Degree(..))
+import Byzantine.Accidental as Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
+import Byzantine.Degree as Degree exposing (Degree(..))
 import Byzantine.Mode.Classification exposing (Classification(..), Ordinal(..))
 import Byzantine.Mode.Genre exposing (Genre(..))
 import Byzantine.Mode.Signature as Signature exposing (Signature)
+import Byzantine.Pitch as Pitch exposing (Pitch)
+import Byzantine.PitchPosition as PitchPosition
 import Byzantine.Scale exposing (Scale(..))
+import List.Extra
+import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
 
 
 type Mode
     = AuthenticOne_Ke_Papadic
     | AuthenticOne_Pa_Eirmologic
     | AuthenticOne_Pa_Sticheraric
+    | AuthenticOne_Pa_Papadic
     | AuthenticTwo_Di
     | AuthenticThree_Ga_Eirmologic
     | AuthenticThree_Ga_Papadic
     | AuthenticFour_Bou_Legetos
     | AuthenticFour_Di_Agia
     | AuthenticFour_Pa_Sticheraric
+    | AuthenticFour_DiBou
     | PlagalOne_Pa_Sticheraric
     | PlagalOne_Pa_Papadic
     | PlagalOne_Ke_Eirmologic
@@ -51,6 +57,7 @@ type Mode
     | PlagalOne_Pa_Minor
     | PlagalTwo_Pa
     | PlagalTwo_Di
+    | PlagalTwo_Di_Triphone
     | PlagalThree_Ga
     | PlagalThree_Zo
     | PlagalThree_Zo_Hard
@@ -72,6 +79,9 @@ toString mode =
         AuthenticOne_Pa_Sticheraric ->
             "Lower Mode One, Sticheraric"
 
+        AuthenticOne_Pa_Papadic ->
+            "Lower Mode One, Papadic"
+
         AuthenticTwo_Di ->
             "Authentic Mode Two, Soft Chromatic"
 
@@ -89,6 +99,9 @@ toString mode =
 
         AuthenticFour_Pa_Sticheraric ->
             "Fourth-First, Sticheraric Fourth Mode"
+
+        AuthenticFour_DiBou ->
+            "Soft-Chromatic Medial Fourth Mode"
 
         PlagalOne_Pa_Sticheraric ->
             "Plagal Mode One, Sticheraric"
@@ -114,6 +127,9 @@ toString mode =
         PlagalTwo_Di ->
             "Plagal Mode Two, Soft Chromatic"
 
+        PlagalTwo_Di_Triphone ->
+            "Plagal Mode Two, Hard Chromatic Triphone"
+
         PlagalThree_Ga ->
             "Grave Mode (Eirmologic, Sticheraric)"
 
@@ -135,12 +151,14 @@ all =
     [ AuthenticOne_Ke_Papadic
     , AuthenticOne_Pa_Eirmologic
     , AuthenticOne_Pa_Sticheraric
+    , AuthenticOne_Pa_Papadic
     , AuthenticTwo_Di
     , AuthenticThree_Ga_Eirmologic
     , AuthenticThree_Ga_Papadic
     , AuthenticFour_Bou_Legetos
     , AuthenticFour_Di_Agia
     , AuthenticFour_Pa_Sticheraric
+    , AuthenticFour_DiBou
     , PlagalOne_Pa_Sticheraric
     , PlagalOne_Pa_Papadic
     , PlagalOne_Ke_Eirmologic
@@ -149,6 +167,7 @@ all =
     , PlagalOne_Pa_Minor
     , PlagalTwo_Pa
     , PlagalTwo_Di
+    , PlagalTwo_Di_Triphone
     , PlagalThree_Ga
     , PlagalThree_Zo
     , PlagalThree_Zo_Hard
@@ -173,6 +192,9 @@ data mode =
         AuthenticOne_Pa_Sticheraric ->
             authenticOne_Pa_Sticheraric
 
+        AuthenticOne_Pa_Papadic ->
+            authenticOne_Pa_Papadic
+
         AuthenticTwo_Di ->
             authenticTwo_Di
 
@@ -190,6 +212,9 @@ data mode =
 
         AuthenticFour_Pa_Sticheraric ->
             authenticFour_Pa_Sticheraric
+
+        AuthenticFour_DiBou ->
+            authenticFour_DiBou
 
         PlagalOne_Pa_Sticheraric ->
             plagalOne_Pa_Sticheraric
@@ -215,6 +240,9 @@ data mode =
         PlagalTwo_Di ->
             plagalTwo_Di
 
+        PlagalTwo_Di_Triphone ->
+            plagalTwo_Di_Triphone
+
         PlagalThree_Ga ->
             plagalThree_Ga
 
@@ -237,6 +265,12 @@ data mode =
   - modal signature (may be more than one)
   - apichima
 
+Another possible point to model: mixed-scale modes, e.g.,
+hard chromatic bottom tetrachord, soft diatonic upper tetrachord. `scale : Scale` might be the wrong modeling;
+we may need a tetrachordal structure model that could be either a consistent scale
+or a mixed scale of two different tetrachords.
+E.g., triphone plagal second on Di, Boyer 5-VI, p. 480.
+
 -}
 type alias ModeData =
     { classification : Classification
@@ -245,12 +279,18 @@ type alias ModeData =
     , scale : Scale
     , dominantTones : DominantTones
     , isonOptions : List Degree
-    , range :
-        { start : Degree
-        , end : Degree
-        }
+    , range : Range
     , recitingTone : Degree
-    , possibleInflections : List Inflection
+    , possibleInflections : DegreeDataDict (Maybe Inflection)
+    , ajemApplications : List Degree
+    }
+
+
+{-| The range of degrees, inclusive, over which a mode is sung.
+-}
+type alias Range =
+    { start : Degree
+    , end : Degree
     }
 
 
@@ -269,13 +309,90 @@ type alias CadencePoints =
     }
 
 
-{-| This will need to be expanded to capture additional musical details, namely,
+{-| The melodic attractions available at a single degree. Stored in a
+`DegreeDataDict`, so `degree` is redundant with the dict key; it is kept so an
+`Inflection` remains self-describing.
+
+This will need to be expanded to capture additional musical details, namely,
 context, and whether or not the inflection is discretionary or forced.
+
 -}
 type alias Inflection =
     { degree : Degree
-    , accidentals : List Accidental
+    , attractions : List Attraction
     }
+
+
+{-| Can the accidental be applied to the degree within the mode? The accidental
+must be one of the mode's possible inflections for that degree, and it must also
+be a valid inflection within the mode's scale. A permanent accidental is not
+listed among a mode's inflections, so only the scale decides it.
+-}
+isValidInflection : Mode -> Accidental -> Degree -> Bool
+isValidInflection mode accidental degree =
+    let
+        modeData =
+            data mode
+    in
+    PitchPosition.isValidInflection modeData.scale accidental degree
+        && (case accidental of
+                Permanent Ajem ->
+                    List.member degree modeData.ajemApplications
+
+                Transient attraction ->
+                    DegreeDataDict.get degree modeData.possibleInflections
+                        |> Maybe.map (\inflection -> List.member attraction inflection.attractions)
+                        |> Maybe.withDefault False
+           )
+
+
+{-| Every accidental that appears among the mode's possible inflections at any
+degree, without duplicates, sorted by moria adjustment (most flat to most
+sharp).
+-}
+relevantAccidentals : Mode -> List Accidental
+relevantAccidentals mode =
+    let
+        possibleInflections =
+            (data mode).possibleInflections
+    in
+    Degree.gamutList
+        |> List.filterMap (\degree -> DegreeDataDict.get degree possibleInflections)
+        |> List.concatMap .attractions
+        |> List.Extra.unique
+        |> List.map Transient
+        |> List.sortBy Accidental.moriaAdjustment
+
+
+{-| Construct a pitch for a degree within the mode. If the accidental is not
+valid for the degree within the mode (see `isValidInflection`), or is `Nothing`,
+the pitch is natural.
+-}
+pitchFrom : Mode -> Maybe Accidental -> Degree -> Pitch
+pitchFrom mode maybeAccidental degree =
+    Pitch.from (data mode).scale
+        (maybeAccidental
+            |> Maybe.andThen
+                (\accidental ->
+                    if isValidInflection mode accidental degree then
+                        Just accidental
+
+                    else
+                        Nothing
+                )
+        )
+        degree
+
+
+{-| Build a mode's inflections from a sparse list. Each inflection is stored
+under its own `degree`; every unlisted degree is `Nothing`. If a degree
+is listed more than once, the last entry wins.
+-}
+inflections : List Inflection -> DegreeDataDict (Maybe Inflection)
+inflections =
+    List.foldl
+        (\inflection -> DegreeDataDict.set inflection.degree (Just inflection))
+        (DegreeDataDict.init (\_ -> Nothing))
 
 
 
@@ -287,7 +404,7 @@ authenticOne_Ke_Papadic =
     { classification = Authentic ModeOne
     , genres = [ Papadic ]
     , signatures = [ Signature.authenticOneKe ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ke
         , cadencePoints =
@@ -298,18 +415,23 @@ authenticOne_Ke_Papadic =
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Ke ]
+    , isonOptions = [ Pa, Di, Ke ]
     , range =
-        { start = Pa
-        , end = Pa_
+        { start = KE
+        , end = Bou_
         }
     , recitingTone = Ke
     , possibleInflections =
-        [ { degree = Zo_, accidentals = [ Sharp2 ] }
-        , { degree = Pa_, accidentals = [ Flat2, Flat4 ] }
-        , { degree = Ni_, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
-        ]
+        inflections
+            [ { degree = Zo_, attractions = [ Flat4, Flat2, Sharp2, Sharp4 ] }
+            , { degree = Pa_, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ni_, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Bou_, attractions = [ Sharp2 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ke, attractions = [ Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -318,7 +440,7 @@ authenticOne_Pa_Eirmologic =
     { classification = Authentic ModeOne
     , genres = [ Eirmologic ]
     , signatures = [ Signature.authenticOnePa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
@@ -336,11 +458,13 @@ authenticOne_Pa_Eirmologic =
         }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Bou, accidentals = [ Sharp2 ] }
-        , { degree = Di, accidentals = [ Flat4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Di, attractions = [ Flat4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -355,7 +479,7 @@ authenticOne_Pa_Sticheraric =
     { classification = Authentic ModeOne
     , genres = [ Sticheraric ]
     , signatures = [ Signature.authenticOnePa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
@@ -366,15 +490,51 @@ authenticOne_Pa_Sticheraric =
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Pa, DI ]
+    , isonOptions = [ Pa, Zo, DI ]
     , range = { start = DI, end = Pa_ }
     , recitingTone = Pa
     , possibleInflections =
-        [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Di, accidentals = [ Flat2, Flat4, Flat6 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Bou, attractions = [ Flat4, Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4, Flat6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Zo, attractions = [ Flat4 ] }
+            , { degree = KE, attractions = [ Flat2, Sharp4 ] }
+            ]
+    , ajemApplications = []
+    }
+
+
+authenticOne_Pa_Papadic : ModeData
+authenticOne_Pa_Papadic =
+    { classification = Authentic ModeOne
+    , genres = [ Papadic ]
+    , signatures = [ Signature.authenticOnePa ]
+    , scale = SoftDiatonic
+    , dominantTones =
+        { base = Pa
+        , cadencePoints =
+            { final = Pa
+            , complete = [ Pa, Ke ]
+            , medial = []
+            , incomplete = [ Pa, Ga, Di, Ke ]
+            }
+        , nonCadentialFoci = []
+        }
+    , isonOptions = [ Pa, Zo, DI ]
+    , range = { start = DI, end = Pa_ }
+    , recitingTone = Pa
+    , possibleInflections =
+        inflections
+            [ { degree = Bou, attractions = [ Flat4, Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4, Flat6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Zo, attractions = [ Flat4 ] }
+            , { degree = KE, attractions = [ Flat2, Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -415,11 +575,13 @@ authenticTwo_Di =
     , range = { start = Ni, end = Ga_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Pa, accidentals = [ Sharp4, Sharp6 ] }
-        , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Sharp2, Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Pa, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -441,7 +603,7 @@ authenticThree_Ga_Eirmologic =
     { classification = Authentic ModeThree
     , genres = [ Eirmologic, Sticheraric ]
     , signatures = [ Signature.lowerThirdGa_1, Signature.lowerThirdGa_2, Signature.lowerThirdGa_3 ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ga
         , cadencePoints =
@@ -456,11 +618,13 @@ authenticThree_Ga_Eirmologic =
     , range = { start = Ni, end = Ga_ }
     , recitingTone = Ke
     , possibleInflections =
-        [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        , { degree = Pa, accidentals = [ Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Pa, attractions = [ Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -478,7 +642,7 @@ authenticThree_Ga_Papadic =
     { classification = Authentic ModeThree
     , genres = [ Papadic ]
     , signatures = [ Signature.lowerThirdGa_papadic ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ga
         , cadencePoints =
@@ -493,9 +657,11 @@ authenticThree_Ga_Papadic =
     , range = { start = Ni, end = Ga_ }
     , recitingTone = Ke
     , possibleInflections =
-        [ { degree = Ke, accidentals = [ Sharp2 ] }
-        , { degree = Bou_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Ke, attractions = [ Sharp2 ] }
+            , { degree = Bou_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -504,7 +670,7 @@ position of Ke is context-sensitive: lowered by two units to form a true
 tetrachord with Bou when approaching a Bou cadence, or raised by four units
 when passing to a natural Zo or into an Agia phrase.
 
-  - TODO: `{ degree = Ke, accidentals = [ Flat2, Sharp4 ] }` conflates two
+  - TODO: `{ degree = Ke, attractions = [ Flat2, Sharp4 ] }` conflates two
     structurally distinct behaviors: the `Flat2` is a scale-level adjustment
     that redefines the tetrachord (not an ornamental inflection), while `Sharp4`
     is an independent ornamental attraction toward Zo. These should be modeled
@@ -516,7 +682,7 @@ authenticFour_Bou_Legetos =
     { classification = Authentic ModeFour
     , genres = [ Eirmologic ]
     , signatures = [ Signature.medialFourBou_1, Signature.medialFourBou_2 ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Bou
         , cadencePoints =
@@ -527,15 +693,17 @@ authenticFour_Bou_Legetos =
             }
         , nonCadentialFoci = [ Zo_ ]
         }
-    , isonOptions = [ Bou, Di, DI ]
+    , isonOptions = [ Pa, Bou, Di, DI ]
     , range = { start = DI, end = Pa_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Pa, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ke, accidentals = [ Flat2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Pa, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ke, attractions = [ Flat2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -547,7 +715,7 @@ is flattened by four units when Di is dominant and the phrase descends.
     a typical lower limit" but does not clarify which octave. If this refers to
     Zo\_ (index 10, just above the base Di), the range would be substantially
     narrower; expert clarification needed.
-  - TODO: `{ degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }` collapses
+  - TODO: `{ degree = Zo_, attractions = [ Flat4, Sharp2, Sharp4 ] }` collapses
     two strictly context-dependent behaviors (flat when descending to a
     Di-dominant phrase; sharp when ascending toward Ni) into a single entry.
     Context cannot be represented in the current `Inflection` model.
@@ -558,7 +726,7 @@ authenticFour_Di_Agia =
     { classification = Authentic ModeFour
     , genres = [ Papadic ]
     , signatures = [ Signature.authenticFourDi ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Di
         , cadencePoints =
@@ -570,14 +738,17 @@ authenticFour_Di_Agia =
         , nonCadentialFoci = [ Pa_ ]
         }
     , isonOptions = [ Di, Pa ]
-    , range = { start = Zo, end = Pa_ }
+    , range = { start = Zo, end = Bou_ }
     , recitingTone = Zo_
     , possibleInflections =
-        [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }
-        , { degree = Ni_, accidentals = [ Sharp4, Sharp6 ] }
-        ]
+        inflections
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4, Flat2, Sharp2, Sharp4 ] }
+            , { degree = Ni_, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Bou_, attractions = [ Sharp2 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -585,23 +756,15 @@ authenticFour_Di_Agia =
 sticheraric lower first mode (Ananes), eirmologic medial fourth (Legetos), and
 authentic fourth (Agia). All three sets of melodic attractions apply. Final
 endings are on Bou; reciting tone is Pa.
-
-  - TODO: `possibleInflections` were inferred from the constituent modes, since
-    the wiki defers with "See the other modes. They basically all apply." Verify
-    against repertoire examples.
-  - TODO: `base = Bou` reflects that Bou is the final, but Pa drives the
-    reciting character. Whether the "base" should be Bou (final) or Pa
-    (functional tonal center) may need revisiting when the model is extended.
-
 -}
 authenticFour_Pa_Sticheraric : ModeData
 authenticFour_Pa_Sticheraric =
     { classification = Authentic ModeFour
     , genres = [ Sticheraric ]
     , signatures = [ Signature.paramedialFourPa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
-        { base = Bou
+        { base = Pa
         , cadencePoints =
             { final = Bou
             , complete = [ Bou, Di, Pa ]
@@ -614,11 +777,48 @@ authenticFour_Pa_Sticheraric =
     , range = { start = DI, end = Ni_ }
     , recitingTone = Pa
     , possibleInflections =
-        [ { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ke, accidentals = [ Flat2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4, Sharp2, Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Di, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ke, attractions = [ Flat2, Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4, Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
+    }
+
+
+{-| not entirely sure about range. Also, genre is odd. Boyer notes that it's a
+misnomer to refer to this as an eirmologic mode, although many do. But, neither
+does he classify this explicitly as sticheraric.
+-}
+authenticFour_DiBou : ModeData
+authenticFour_DiBou =
+    { classification = Authentic ModeFour
+    , genres = []
+    , signatures = [ Signature.medialFourDi_softChromatic, Signature.medialFourBou_softChromatic ]
+    , scale = SoftChromatic
+    , dominantTones =
+        { base = Di
+        , cadencePoints =
+            { final = Bou
+            , complete = [ Bou, Di ]
+            , medial = []
+            , incomplete = [ Di ]
+            }
+        , nonCadentialFoci = [ Zo_ ]
+        }
+    , isonOptions = [ Di, DI ]
+    , range = { start = Pa, end = Pa_ }
+    , recitingTone = Di
+    , possibleInflections =
+        inflections
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Pa, attractions = [ Sharp4, Sharp6, Sharp8 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -634,27 +834,29 @@ plagalOne_Pa_Sticheraric =
     { classification = Plagal ModeOne
     , genres = [ Sticheraric ]
     , signatures = [ Signature.plagalFirstPa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
             { final = Di
-            , complete = [ Di ]
-            , medial = []
-            , incomplete = [ Ke ]
+            , complete = [ Pa ]
+            , medial = [ Pa, Di ]
+            , incomplete = [ Pa, Di, Ke ]
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Pa, Ke, Di, KE ]
+    , isonOptions = [ Pa, Ke, Di ]
     , range =
         { start = KE
         , end = Pa_
         }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = [ Zo_ ]
     }
 
 
@@ -671,14 +873,14 @@ plagalOne_Pa_Papadic =
     { classification = Plagal ModeOne
     , genres = [ Papadic ]
     , signatures = [ Signature.plagalFirstPa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
             { final = Pa
-            , complete = [ Di ]
-            , medial = []
-            , incomplete = [ Ga, Ke ]
+            , complete = [ Pa ]
+            , medial = [ Pa, Di ]
+            , incomplete = [ Pa, Ga, Di, Ke ]
             }
         , nonCadentialFoci = []
         }
@@ -689,11 +891,13 @@ plagalOne_Pa_Papadic =
         }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Bou, accidentals = [ Sharp2 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Di, accidentals = [ Flat4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Bou, attractions = [ Sharp2 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Di, attractions = [ Flat4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = [ Zo_ ]
     }
 
 
@@ -702,7 +906,7 @@ plagalOne_Ke_Eirmologic =
     { classification = Plagal ModeOne
     , genres = [ Eirmologic ]
     , signatures = [ Signature.plagalFirstKe ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ke
         , cadencePoints =
@@ -720,11 +924,13 @@ plagalOne_Ke_Eirmologic =
         }
     , recitingTone = Ke
     , possibleInflections =
-        [ { degree = Zo_, accidentals = [ Sharp2 ] }
-        , { degree = Pa_, accidentals = [ Flat2, Flat4 ] }
-        , { degree = Ni_, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ga_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Zo_, attractions = [ Sharp2 ] }
+            , { degree = Pa_, attractions = [ Flat2, Flat4 ] }
+            , { degree = Ni_, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -741,7 +947,7 @@ plagalOne_Pa_Pentaphone =
     { classification = Plagal ModeOne
     , genres = [ Sticheraric, Papadic ]
     , signatures = [ Signature.plagalFirstPa_pentaphone ]
-    , scale = Enharmonic
+    , scale = HardDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
@@ -756,8 +962,10 @@ plagalOne_Pa_Pentaphone =
     , range = { start = KE, end = Pa_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -780,7 +988,7 @@ plagalOne_Pa_Phrygian =
     { classification = Plagal ModeOne
     , genres = [ Sticheraric, Papadic ]
     , signatures = [ Signature.plagalFirstPa_phrygian ]
-    , scale = Enharmonic
+    , scale = HardDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
@@ -795,10 +1003,12 @@ plagalOne_Pa_Phrygian =
     , range = { start = KE, end = Pa_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
-        ]
+        inflections
+            [ { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -809,7 +1019,7 @@ minor mode. Transposition of the hard-diatonic Agia onto Pa.
 
   - TODO: `recitingTone = Di` is assumed by analogy with other plagal-first
     modes; not specified in JMB.
-  - TODO: `{ degree = Di, accidentals = [ Sharp2 ] }` is inferred from the note
+  - TODO: `{ degree = Di, attractions = [ Sharp2 ] }` is inferred from the note
     that "Ke occasionally attracts Di upwards"; the specific moria value is not
     stated in the wiki.
 
@@ -819,7 +1029,7 @@ plagalOne_Pa_Minor =
     { classification = Plagal ModeOne
     , genres = [ Sticheraric, Papadic ]
     , signatures = [ Signature.plagalFirstPa_minor ]
-    , scale = Enharmonic
+    , scale = HardDiatonic
     , dominantTones =
         { base = Pa
         , cadencePoints =
@@ -834,9 +1044,11 @@ plagalOne_Pa_Minor =
     , range = { start = KE, end = Pa_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ni, accidentals = [ Sharp6 ] }
-        , { degree = Di, accidentals = [ Sharp2 ] }
-        ]
+        inflections
+            [ { degree = Ni, attractions = [ Sharp6 ] }
+            , { degree = Di, attractions = [ Sharp2 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -845,7 +1057,7 @@ final: Pa serves all cadence types except final endings, which resolve to Di.
 The soft-chromatic phthora may appear on the Pa–Bou–Ga trichord or Pa–Ni–Zo
 for expressive colour.
 
-  - TODO: `{ degree = Ga, accidentals = [ Flat2 ] }` is uncertain. The wiki
+  - TODO: `{ degree = Ga, attractions = [ Flat2 ] }` is uncertain. The wiki
     says the Bou–Ga interval "may sometimes be 18, not 20" moria, implying Ga
     is lowered (hence `Flat2`). But the wiki also says this degree "may sometimes
     be attracted upward even further at some cadence points", which appears
@@ -857,12 +1069,7 @@ plagalTwo_Pa : ModeData
 plagalTwo_Pa =
     { classification = Plagal ModeTwo
     , genres = [ Sticheraric, Papadic ]
-    , signatures =
-        [ Signature.plagalSecondPa
-        , Signature.plagalSecondBou
-        , Signature.plagalSecondDi_softChromatic
-        , Signature.plagalSecondDi_hardChromatic
-        ]
+    , signatures = [ Signature.plagalSecondPa ]
     , scale = HardChromatic
     , dominantTones =
         { base = Pa
@@ -878,9 +1085,11 @@ plagalTwo_Pa =
     , range = { start = DI, end = Pa_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Ni, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Ga, accidentals = [ Flat2 ] }
-        ]
+        inflections
+            [ { degree = Ni, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Flat2 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -890,7 +1099,10 @@ plagalTwo_Di : ModeData
 plagalTwo_Di =
     { classification = Plagal ModeTwo
     , genres = [ Eirmologic ]
-    , signatures = [ Signature.plagalSecondDi_softChromatic ]
+    , signatures =
+        [ Signature.plagalSecondDi_softChromatic
+        , Signature.plagalSecondBou
+        ]
     , scale = SoftChromatic
     , dominantTones =
         { base = Di
@@ -906,10 +1118,46 @@ plagalTwo_Di =
     , range = { start = DI, end = Ga_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Pa, accidentals = [ Sharp4, Sharp6 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4, Sharp6 ] }
-        , { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Pa, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4, Sharp6 ] }
+            , { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
+    }
+
+
+{-| This one is actually mixed: the bottom tetrachord is hard-chromatic,
+but the upper is soft-diatonic Αγια.
+
+TODO: we need to flesh this out. Boyer notes that this is effectively
+a blend of plagal second on Pa with Agia on Di.
+
+Boyer 5-VI, p 480
+
+-}
+plagalTwo_Di_Triphone : ModeData
+plagalTwo_Di_Triphone =
+    { classification = Plagal ModeTwo
+    , genres = [ Papadic ]
+    , signatures = [ Signature.plagalSecondDi_hardChromatic ]
+    , scale = HardChromatic
+    , dominantTones =
+        { base = Di
+        , cadencePoints =
+            { final = Di
+            , complete = [ Di ]
+            , medial = []
+            , incomplete = [ Ke, Pa ]
+            }
+        , nonCadentialFoci = []
+        }
+    , isonOptions = [ Pa, Ke, Di ]
+    , range = { start = DI, end = Pa_ }
+    , recitingTone = Di
+    , possibleInflections =
+        inflections []
+    , ajemApplications = []
     }
 
 
@@ -929,7 +1177,7 @@ plagalThree_Ga =
     { classification = Plagal ModeThree
     , genres = [ Eirmologic, Sticheraric ]
     , signatures = [ Signature.graveGa ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ga
         , cadencePoints =
@@ -944,10 +1192,12 @@ plagalThree_Ga =
     , range = { start = Ni, end = Ga_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -973,7 +1223,7 @@ plagalThree_Zo =
     { classification = Plagal ModeThree
     , genres = [ Sticheraric, Papadic ]
     , signatures = [ Signature.graveZo ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Zo_
         , cadencePoints =
@@ -988,9 +1238,11 @@ plagalThree_Zo =
     , range = { start = Di, end = Pa_ }
     , recitingTone = Ga
     , possibleInflections =
-        [ { degree = Ke, accidentals = [ Sharp4, Sharp6 ] }
-        , { degree = Ga, accidentals = [ Sharp2 ] }
-        ]
+        inflections
+            [ { degree = Ke, attractions = [ Sharp4, Sharp6 ] }
+            , { degree = Ga, attractions = [ Sharp2 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -1008,7 +1260,7 @@ plagalThree_Zo_Hard =
     { classification = Plagal ModeThree
     , genres = [ Sticheraric, Papadic ]
     , signatures = [ Signature.graveZoFlat ]
-    , scale = Enharmonic
+    , scale = HardDiatonic
     , dominantTones =
         { base = Zo_
         , cadencePoints =
@@ -1023,10 +1275,12 @@ plagalThree_Zo_Hard =
     , range = { start = DI, end = Ni_ }
     , recitingTone = Zo_
     , possibleInflections =
-        [ { degree = Ke, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Di, accidentals = [ Sharp4 ] }
-        , { degree = Ga, accidentals = [ Sharp4, Sharp6 ] }
-        ]
+        inflections
+            [ { degree = Ke, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp4, Sharp6 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -1040,7 +1294,7 @@ plagalFour_Ni =
     { classification = Plagal ModeFour
     , genres = [ Eirmologic, Sticheraric, Papadic ]
     , signatures = [ Signature.plagalFourthNi ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ni
         , cadencePoints =
@@ -1051,15 +1305,17 @@ plagalFour_Ni =
             }
         , nonCadentialFoci = []
         }
-    , isonOptions = [ Ni, Di, DI ]
+    , isonOptions = [ Ni, Pa, Di, DI ]
     , range = { start = GA, end = Ni_ }
     , recitingTone = Di
     , possibleInflections =
-        [ { degree = Zo, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Ga, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Zo_, accidentals = [ Flat4 ] }
-        ]
+        inflections
+            [ { degree = Zo, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Ga, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Zo_, attractions = [ Flat4 ] }
+            ]
+    , ajemApplications = []
     }
 
 
@@ -1079,7 +1335,7 @@ plagalFour_Ga =
     { classification = Plagal ModeFour
     , genres = [ Eirmologic ]
     , signatures = [ Signature.plagalFourthGa_1, Signature.plagalFourthGa_2 ]
-    , scale = Diatonic
+    , scale = SoftDiatonic
     , dominantTones =
         { base = Ga
         , cadencePoints =
@@ -1094,8 +1350,10 @@ plagalFour_Ga =
     , range = { start = Ni, end = Ga_ }
     , recitingTone = Ga
     , possibleInflections =
-        [ { degree = Bou, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Di, accidentals = [ Sharp2, Sharp4 ] }
-        , { degree = Pa, accidentals = [ Sharp2, Sharp4 ] }
-        ]
+        inflections
+            [ { degree = Bou, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Di, attractions = [ Sharp2, Sharp4 ] }
+            , { degree = Pa, attractions = [ Sharp2, Sharp4 ] }
+            ]
+    , ajemApplications = []
     }

@@ -1,13 +1,13 @@
-module Model.DegreeDataDict exposing (DegreeDataDict, init, get, set)
+module Model.DegreeDataDict exposing (DegreeDataDict, init, get, set, fold, toList)
 
 {-| A dictionary-like data structure for storing values associated with
 Byzantine degrees.
 
-@docs DegreeDataDict, init, get, set
+@docs DegreeDataDict, init, get, set, fold, toList
 
 -}
 
-import Byzantine.Degree exposing (Degree(..))
+import Byzantine.Degree as Degree exposing (Degree(..))
 
 
 {-| A dictionary mapping Byzantine degrees to values of type `a`. This type
@@ -176,3 +176,16 @@ set degree value (DegreeDataDict dict) =
 
         Ga_ ->
             DegreeDataDict { dict | ga2 = value }
+
+
+toList : DegreeDataDict a -> List a
+toList dict =
+    List.map (\degree -> get degree dict) Degree.gamutList
+
+
+fold : (Degree -> a -> b -> b) -> b -> DegreeDataDict a -> b
+fold f acc dict =
+    List.foldl
+        (\degree acc_ -> f degree (get degree dict) acc_)
+        acc
+        Degree.gamutList

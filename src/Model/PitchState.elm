@@ -1,27 +1,28 @@
 module Model.PitchState exposing
-    ( PitchState, initialPitchState, resetKeepingIson
+    ( PitchState, initialPitchState, resetKeepingIson, clearTransientAccidental
     , IsonStatus(..), ison
     , ProposedAccidental(..), unwrapProposedAccidental
-    , currentPitch
+    , currentPitch, appliedPitches, appliedPositions, hasAppliedAccidentals
     )
 
 {-| User-controlled pitch state.
 
-@docs PitchState, initialPitchState, resetKeepingIson
+@docs PitchState, initialPitchState, resetKeepingIson, clearTransientAccidental
 
 @docs IsonStatus, ison
 
 @docs ProposedAccidental, unwrapProposedAccidental
 
-@docs currentPitch
+@docs currentPitch, appliedPitches, appliedPositions, hasAppliedAccidentals
 
 -}
 
-import Byzantine.Accidental exposing (Accidental)
-import Byzantine.Degree exposing (Degree)
+import Byzantine.Accidental exposing (Accidental(..))
+import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.Pitch as Pitch exposing (Pitch)
-import Byzantine.Scale exposing (Scale)
+import Byzantine.PitchPosition exposing (PitchPosition)
 import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
+import Model.ModeSettings as ModeSettings exposing (ModeSettings)
 import Movement exposing (Movement)
 
 
@@ -45,7 +46,8 @@ initialPitchState =
 
 
 {-| Reset to the initial pitch state, but keep the current ison sounding. Used
-when changing audio modes, since the ison is independent of the mode.
+when changing audio modes, since the ison is independent of the mode. Permanent
+accidentals are kept as well, since they last until explicitly cancelled.
 
 An ison selection in progress is settled: if there is a current ison it is
 kept as `Selected`, otherwise there is no ison.
@@ -54,7 +56,17 @@ kept as `Selected`, otherwise there is no ison.
 resetKeepingIson : PitchState -> PitchState
 resetKeepingIson pitchState =
     { initialPitchState
-        | ison =
+        | appliedAccidentals =
+            DegreeDataDict.init
+                (\degree ->
+                    case DegreeDataDict.get degree pitchState.appliedAccidentals of
+                        Just (Permanent ajem) ->
+                            Just (Permanent ajem)
+
+                        _ ->
+                            Nothing
+                )
+        , ison =
             case pitchState.ison of
                 NoIson ->
                     NoIson
@@ -66,6 +78,20 @@ resetKeepingIson pitchState =
                 Selected degree ->
                     Selected degree
     }
+
+
+{-| Clear the accidental on a degree, unless it is permanent. Transient
+accidentals last for a single iteration of the pitch, but a permanent accidental
+persists until it is explicitly cancelled (with `CancelAccidental`).
+-}
+clearTransientAccidental : Degree -> DegreeDataDict (Maybe Accidental) -> DegreeDataDict (Maybe Accidental)
+clearTransientAccidental degree appliedAccidentals =
+    case DegreeDataDict.get degree appliedAccidentals of
+        Just (Permanent _) ->
+            appliedAccidentals
+
+        _ ->
+            DegreeDataDict.set degree Nothing appliedAccidentals
 
 
 {-| A `Selecting` variant for `IsonStatus` is used to indicate when a user is in
@@ -93,18 +119,49 @@ ison isonStatus =
             Just (Pitch.natural degree)
 
 
-{-| Evaluate the current pitch as a function of the current degree with
-reference to the applied accidentals.
+{-| Is an accidental applied to any degree? If not, there is nothing for
+`CancelAccidental` to cancel.
 -}
-currentPitch : Scale -> PitchState -> Maybe Pitch
-currentPitch scale pitchState =
+hasAppliedAccidentals : PitchState -> Bool
+hasAppliedAccidentals pitchState =
+    Degree.gamutList
+        |> List.any
+            (\degree ->
+                DegreeDataDict.get degree pitchState.appliedAccidentals /= Nothing
+            )
+
+
+{-| Evaluate the current pitch as a function of the current degree with
+reference to the applied accidentals, including those placed on other degrees
+that affect it.
+-}
+currentPitch : ModeSettings -> PitchState -> Maybe Pitch
+currentPitch modeSettings pitchState =
     Maybe.map
-        (\degree ->
-            Pitch.from scale
-                (DegreeDataDict.get degree pitchState.appliedAccidentals)
-                degree
-        )
+        (ModeSettings.pitch modeSettings (appliedAccidentalAt pitchState))
         pitchState.currentDegree
+
+
+{-| The pitch of every degree, reflecting the applied accidentals, including
+those that are placed on one degree and affect another. This leaves out the
+proposed accidental and movement.
+-}
+appliedPitches : ModeSettings -> PitchState -> DegreeDataDict Pitch
+appliedPitches modeSettings pitchState =
+    ModeSettings.pitches modeSettings (appliedAccidentalAt pitchState)
+
+
+appliedAccidentalAt : PitchState -> Degree -> Maybe Accidental
+appliedAccidentalAt pitchState degree =
+    DegreeDataDict.get degree pitchState.appliedAccidentals
+
+
+{-| The pitch position of every degree, reflecting the applied accidentals. This
+is the position of each of the `appliedPitches`.
+-}
+appliedPositions : ModeSettings -> PitchState -> DegreeDataDict PitchPosition
+appliedPositions modeSettings pitchState =
+    ModeSettings.pitchPositions modeSettings (appliedAccidentalAt pitchState)
 
 
 type ProposedAccidental

@@ -4,7 +4,7 @@ module Model.PitchSpaceData exposing
     , VisibleRange, PositionWithinVisibleRange(..), positionIsVisible
     , PitchPositionContextString, encodePitchPositionContext, decodePitchPositionContext
     , intervalsWithVisibility
-    , IsonSelectionIndicator, isCurrentIson, canBeSelectedAsIson
+    , IsonSelectionIndicator, isCurrentIson, canBeSelectedAsIson, isEligibleIson
     )
 
 {-| Derived data for view logic. All values in here should be primitives,
@@ -39,21 +39,23 @@ as a result of model updates.
 
 # Ison
 
-@docs IsonSelectionIndicator, isCurrentIson, canBeSelectedAsIson
+@docs IsonSelectionIndicator, isCurrentIson, canBeSelectedAsIson, isEligibleIson
 
 -}
 
 import Byzantine.Degree as Degree exposing (Degree)
 import Byzantine.Interval as Interval exposing (Interval)
+import Byzantine.Mode as Mode
 import Byzantine.Pitch as Pitch exposing (Pitch)
 import Byzantine.PitchPosition as PitchPosition exposing (PitchPosition)
 import Byzantine.Scale exposing (Scale)
 import Maybe.Extra
+import ModeBuilder exposing (Selection(..))
 import Model.DegreeDataDict as DegreeDataDict exposing (DegreeDataDict)
 import Model.LayoutData as LayoutData exposing (Layout(..), LayoutData)
-import Model.ModeSettings exposing (ModeSettings)
+import Model.ModeSettings as ModeSettings exposing (ModeSettings)
 import Model.PitchState as PitchState exposing (PitchState)
-import Movement exposing (Movement)
+import Movement
 
 
 {-| Derived data for rendering pitch space. Everything in this is derived from
@@ -71,12 +73,17 @@ Elements include:
     whether or not the degree is or can be selected as the ison.
 
   - **`pitches`** – a `DegreedataDict Pitch`, indicating the specific pitch to
-    display in the pitch column.
+    display in the pitch column. A pitch reflects the accidentals applied to
+    other degrees that affect it (see `Pitch.affectedBy`).
 
   - **`pitchPositions`** – a `DegreeDataDict PitchPosition`, representing the pitch
     position (in moria) of each degree with respect to the given scale, current
     pitch, and proposed movement with proposed accidental applied as
-    appropriate.
+    appropriate. This is the position of each of the `proposedPitches`.
+
+  - **`proposedPitches`** – a `DegreeDataDict Pitch`, like `pitches`, but with
+    the accidental of the proposed movement applied to its target as
+    appropriate. The intervals are between these pitches.
 
   - **`pitchVisibility`** – a `DegreeDataDict PositionWithinVisibleRange`,
     indicating the visibility of each degree in the current pitch space.
@@ -102,6 +109,7 @@ type alias PitchSpaceData =
     , isonIndicators : DegreeDataDict IsonSelectionIndicator
     , pitches : DegreeDataDict Pitch
     , pitchPositions : DegreeDataDict PitchPosition
+    , proposedPitches : DegreeDataDict Pitch
     , pitchVisibility : DegreeDataDict PositionWithinVisibleRange
     , scalingFactor : Float
     , visibleRange : VisibleRange
@@ -117,7 +125,9 @@ init : LayoutData -> ModeSettings -> PitchState -> PitchSpaceData
 init layoutData modeSettings pitchState =
     let
         visibleRangeData =
-            calculateVisibleRange modeSettings pitchState
+            calculateVisibleRange modeSettings
+                pitchState
+                (PitchState.appliedPositions modeSettings pitchState)
 
         proposedMovementTo =
             Movement.unwrapTargetPitch pitchState.proposedMovement
@@ -130,36 +140,31 @@ init layoutData modeSettings pitchState =
                                 )
                     )
 
-        pitchWithAccidental degree =
+        accidentalWithProposedMovement degree =
             case proposedMovementTo of
                 Just ( movementToDegree, withAccidental ) ->
                     if degree == movementToDegree then
-                        Pitch.from modeSettings.scale
-                            (Just withAccidental)
-                            degree
+                        Just withAccidental
 
                     else
-                        Pitch.from modeSettings.scale
-                            (DegreeDataDict.get degree pitchState.appliedAccidentals)
-                            degree
+                        DegreeDataDict.get degree pitchState.appliedAccidentals
 
                 Nothing ->
-                    Pitch.from modeSettings.scale
-                        (DegreeDataDict.get degree pitchState.appliedAccidentals)
-                        degree
+                    DegreeDataDict.get degree pitchState.appliedAccidentals
+
+        proposedPitchesData =
+            ModeSettings.pitches modeSettings accidentalWithProposedMovement
     in
     { display = determineDisplay layoutData
-    , isonIndicators = DegreeDataDict.init (isonSelectionIndicator pitchState)
-    , pitches =
-        DegreeDataDict.init
-            (\degree ->
-                Pitch.from modeSettings.scale
-                    (DegreeDataDict.get degree pitchState.appliedAccidentals)
-                    degree
-            )
+    , isonIndicators = DegreeDataDict.init (isonSelectionIndicator modeSettings pitchState)
+    , pitches = PitchState.appliedPitches modeSettings pitchState
     , pitchPositions =
         DegreeDataDict.init
-            (Pitch.position modeSettings.scale << pitchWithAccidental)
+            (\degree ->
+                Pitch.position (ModeSettings.scale modeSettings)
+                    (DegreeDataDict.get degree proposedPitchesData)
+            )
+    , proposedPitches = proposedPitchesData
     , pitchVisibility = DegreeDataDict.init (visibility visibleRangeData)
     , scalingFactor = 10
     , visibleRange = visibleRangeData
@@ -169,44 +174,41 @@ init layoutData modeSettings pitchState =
 
 {-| What is the visible range of the pitch space? This expands the default (or
 user-set) start and stop positions to include the current pitch. (We may want to
-consider additional limits as well.)
+consider additional limits as well.) The positions of the start and stop degrees
+reflect the applied accidentals, since they are where the pitches are placed.
 -}
-calculateVisibleRange : ModeSettings -> PitchState -> VisibleRange
-calculateVisibleRange modeSettings pitchState =
-    case PitchState.currentPitch modeSettings.scale pitchState of
-        Just currentPitch ->
-            let
-                currentDegree =
-                    Pitch.unwrapDegree currentPitch
+calculateVisibleRange : ModeSettings -> PitchState -> DegreeDataDict PitchPosition -> VisibleRange
+calculateVisibleRange modeSettings pitchState appliedPositions =
+    let
+        range =
+            ModeSettings.range modeSettings
+    in
+    case pitchState.currentDegree of
+        Just currentDegree ->
+            constructVisibleRange appliedPositions
+                (if Degree.indexOf currentDegree < Degree.indexOf range.start then
+                    currentDegree
 
-                startPitch =
-                    if Degree.indexOf currentDegree < Degree.indexOf modeSettings.rangeStart then
-                        currentPitch
+                 else
+                    range.start
+                )
+                (if Degree.indexOf currentDegree > Degree.indexOf range.end then
+                    currentDegree
 
-                    else
-                        Pitch.natural modeSettings.rangeStart
-
-                endPitch =
-                    if Degree.indexOf currentDegree > Degree.indexOf modeSettings.rangeEnd then
-                        currentPitch
-
-                    else
-                        Pitch.natural modeSettings.rangeEnd
-            in
-            constructVisibleRange modeSettings.scale startPitch endPitch
+                 else
+                    range.end
+                )
 
         Nothing ->
-            constructVisibleRange modeSettings.scale
-                (Pitch.natural modeSettings.rangeStart)
-                (Pitch.natural modeSettings.rangeEnd)
+            constructVisibleRange appliedPositions range.start range.end
 
 
-constructVisibleRange : Scale -> Pitch -> Pitch -> VisibleRange
-constructVisibleRange scale startPitch endPitch =
-    { startDegreeIndex = Degree.indexOf (Pitch.unwrapDegree startPitch)
-    , endDegreeIndex = Degree.indexOf (Pitch.unwrapDegree endPitch)
-    , startPosition = Pitch.position scale startPitch
-    , endPosition = Pitch.position scale endPitch
+constructVisibleRange : DegreeDataDict PitchPosition -> Degree -> Degree -> VisibleRange
+constructVisibleRange positions startDegree endDegree =
+    { startDegreeIndex = Degree.indexOf startDegree
+    , endDegreeIndex = Degree.indexOf endDegree
+    , startPosition = DegreeDataDict.get startDegree positions
+    , endPosition = DegreeDataDict.get endDegree positions
     }
 
 
@@ -534,31 +536,35 @@ type IsonSelectionIndicator
     | SelectingNotEligible
 
 
-{-| TODO: we'll need to get modal logic actually built out.
+{-| When a mode is selected, `ModeData.isonOptions` determines which degrees can
+be selected as the ison. Otherwise (no selection, or a scale), any degree is
+eligible when there is already an ison, and degrees up to index 12 are eligible
+when there isn't.
 -}
-isonSelectionIndicator : PitchState -> Degree -> IsonSelectionIndicator
-isonSelectionIndicator pitchState degree =
+isonSelectionIndicator : ModeSettings -> PitchState -> Degree -> IsonSelectionIndicator
+isonSelectionIndicator modeSettings pitchState degree =
     case pitchState.ison of
         PitchState.NoIson ->
             NotIson
 
-        PitchState.SelectingIson (Just currentIson) ->
-            if currentIson == degree then
+        PitchState.SelectingIson maybeCurrentIson ->
+            let
+                degreeIsEligible =
+                    case modeSettings.selection of
+                        Just (ByMode selected) ->
+                            List.member degree (Mode.data selected.mode).isonOptions
+
+                        _ ->
+                            maybeCurrentIson /= Nothing || Degree.indexOf degree <= 12
+            in
+            if not degreeIsEligible then
+                SelectingNotEligible
+
+            else if maybeCurrentIson == Just degree then
                 CanBeSelected_IsCurrent
 
             else
                 CanBeSelected_NotCurrent
-
-        PitchState.SelectingIson Nothing ->
-            let
-                degreeIsEligible =
-                    Degree.indexOf degree <= 12
-            in
-            if degreeIsEligible then
-                CanBeSelected_NotCurrent
-
-            else
-                SelectingNotEligible
 
         PitchState.Selected currentIson ->
             if currentIson == degree then
@@ -566,6 +572,15 @@ isonSelectionIndicator pitchState degree =
 
             else
                 NotIson
+
+
+{-| Is the degree eligible to be selected as the ison, given the current mode
+settings and pitch state? This is only ever `True` while an ison selection is in
+progress, and agrees with the indicators used to highlight the pitch buttons.
+-}
+isEligibleIson : ModeSettings -> PitchState -> Degree -> Bool
+isEligibleIson modeSettings pitchState degree =
+    canBeSelectedAsIson (isonSelectionIndicator modeSettings pitchState degree)
 
 
 isCurrentIson : IsonSelectionIndicator -> Bool
@@ -598,27 +613,13 @@ canBeSelectedAsIson indicator =
 -- INTERVALS
 
 
-intervalsWithVisibility : Scale -> PitchSpaceData -> Movement -> List ( Interval, PositionWithinVisibleRange )
-intervalsWithVisibility scale pitchSpaceData movement =
-    let
-        maybeOverrideMovementTarget =
-            Maybe.Extra.unwrap identity
-                (\targetPitch ->
-                    \pitch ->
-                        if Pitch.unwrapDegree pitch == Pitch.unwrapDegree targetPitch then
-                            targetPitch
-
-                        else
-                            pitch
-                )
-                (Movement.unwrapTargetPitch movement)
-    in
+{-| The intervals between adjacent degrees, with their visibility. These are
+between the `proposedPitches`, so they reflect the proposed movement.
+-}
+intervalsWithVisibility : Scale -> PitchSpaceData -> List ( Interval, PositionWithinVisibleRange )
+intervalsWithVisibility scale pitchSpaceData =
     Degree.gamutList
-        |> List.map
-            (\degree ->
-                DegreeDataDict.get degree pitchSpaceData.pitches
-                    |> maybeOverrideMovementTarget
-            )
+        |> List.map (\degree -> DegreeDataDict.get degree pitchSpaceData.proposedPitches)
         |> intervalsHelper scale pitchSpaceData
 
 

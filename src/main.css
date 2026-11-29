@@ -12,6 +12,10 @@
     font-family: "Lora", serif;
 }
 
+.font-neanes {
+    font-family: "Neanes";
+}
+
 .pitch-button-wrapper {
     position: relative;
     anchor-scope: --pitch-button-anchor;
@@ -43,6 +47,10 @@
         left: calc(anchor(left) + 14px);
     }
     top: calc(anchor(top) + 12px);
+}
+
+.pitch-button-accidental.ajem {
+    top: calc(anchor(top) + 24px);
 }
 
 animated-height {

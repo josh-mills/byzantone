@@ -1,6 +1,6 @@
 module Byzantine.ByzHtml.Accidental exposing (Color(..), view)
 
-import Byzantine.Accidental exposing (Accidental(..))
+import Byzantine.Accidental exposing (Accidental(..), Ajem(..), Attraction(..))
 import Html exposing (Html, node)
 import Html.Attributes exposing (class)
 
@@ -23,28 +23,31 @@ view color accidental =
                     [ class "text-red-700" ]
     in
     case accidental of
-        Sharp2 ->
+        Permanent Ajem ->
+            node "x-f-agem" attr []
+
+        Transient Sharp2 ->
             node "x-diesis-2" attr []
 
-        Sharp4 ->
+        Transient Sharp4 ->
             node "x-diesis-4" attr []
 
-        Sharp6 ->
+        Transient Sharp6 ->
             node "x-diesis-6" attr []
 
-        Sharp8 ->
+        Transient Sharp8 ->
             node "x-diesis-8" attr []
 
-        Flat2 ->
+        Transient Flat2 ->
             node "x-yfesis-2" attr []
 
-        Flat4 ->
+        Transient Flat4 ->
             node "x-yfesis-4" attr []
 
-        Flat6 ->
+        Transient Flat6 ->
             node "x-yfesis-6" attr []
 
-        Flat8 ->
+        Transient Flat8 ->
             node "x-yfesis-8" attr []
 
 
