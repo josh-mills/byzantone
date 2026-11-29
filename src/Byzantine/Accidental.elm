@@ -3,6 +3,7 @@ module Byzantine.Accidental exposing
     , AccidentalEffect(..), effect
     , raiseWithin, lowerWithin
     , moriaAdjustment, toString, fromString
+    , isPermanent
     )
 
 {-| Accidentals: the sharps and flats that inflect a pitch, each by a number of
@@ -32,6 +33,11 @@ that temporarily inflects a pitch.
 # Conversion
 
 @docs moriaAdjustment, toString, fromString
+
+
+# Predicates
+
+@docs isPermanent
 
 -}
 
@@ -285,3 +291,13 @@ fromString str =
 
         _ ->
             Err ("Invalid accidental: " ++ str)
+
+
+isPermanent : Accidental -> Bool
+isPermanent accidental =
+    case accidental of
+        Permanent _ ->
+            True
+
+        Transient _ ->
+            False
