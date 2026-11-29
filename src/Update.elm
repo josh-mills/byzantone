@@ -907,7 +907,24 @@ handleEscapeKey model =
         )
 
     else
-        ( setPitchState PitchState.initialPitchState model
+        ( model
+            |> setPitchState PitchState.initialPitchState
+            |> updatePitchState
+                (\pitchState ->
+                    { pitchState
+                        | appliedAccidentals =
+                            DegreeDataDict.fold
+                                (\degree maybeAccidental acc ->
+                                    if Maybe.unwrap False Accidental.isPermanent maybeAccidental then
+                                        DegreeDataDict.set degree maybeAccidental acc
+
+                                    else
+                                        acc
+                                )
+                                pitchState.appliedAccidentals
+                                model.pitchState.appliedAccidentals
+                    }
+                )
             |> resetPitchSpaceData
         , Cmd.none
         )
