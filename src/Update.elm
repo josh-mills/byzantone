@@ -118,6 +118,14 @@ update msg model =
             let
                 ( modeBuilderModel, modeBuilderCmd, maybeSelection ) =
                     ModeBuilder.update subMsg model.modeBuilder
+
+                ajemApplications =
+                    case maybeSelection of
+                        Just (ModeBuilder.ByMode { mode }) ->
+                            (Mode.data mode).ajemApplications
+
+                        _ ->
+                            []
             in
             ( { model | modeBuilder = modeBuilderModel }
                 |> updateModeSettings
@@ -128,6 +136,20 @@ update msg model =
 
                             Nothing ->
                                 modeSettings
+                    )
+                |> updatePitchState
+                    (\pitchState ->
+                        { pitchState
+                            | appliedAccidentals =
+                                List.foldl
+                                    (\degree accidentals ->
+                                        DegreeDataDict.set degree
+                                            (Just (Accidental.Permanent Accidental.Ajem))
+                                            accidentals
+                                    )
+                                    pitchState.appliedAccidentals
+                                    ajemApplications
+                        }
                     )
                 |> clearInvalidIson
                 |> resetPitchSpaceData
