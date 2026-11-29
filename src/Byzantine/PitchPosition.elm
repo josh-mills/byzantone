@@ -226,11 +226,14 @@ isValidInflection scale accidental degree =
         && staysShortOfNaturalNeighbors scale accidental degree
 
 
+{-| TODO: Ajem application validity should probably be domain-logic,
+internal to Accidental.
+-}
 isAllowedFor : Scale -> Accidental -> Degree -> Bool
 isAllowedFor scale accidental degree =
     case accidental of
         Permanent Ajem ->
-            scale == SoftDiatonic && List.member degree [ Zo, Zo_, Ga, Ga_ ]
+            scale == SoftDiatonic && List.member degree [ Zo, Zo_, Ga, Ga_, Bou, Bou_ ]
 
         Transient _ ->
             True
