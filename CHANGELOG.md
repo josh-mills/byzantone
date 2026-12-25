@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.7.2 (2026-12-24)
+### Added
+ - Merry Christmas! Christ is born!
+
 ## v1.7.1 (2026-11-16)
 ### Changed
  - Ison menu button text changes to "Change Ison" when an ison is selected
