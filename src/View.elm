@@ -213,6 +213,13 @@ header calendarInfo headerIsOpen =
                         , text "Christ is risen!"
                         ]
                     )
+                , viewIf calendarInfo.isChristmastide
+                    (p [ class "font-serif text-center" ]
+                        [ span [ class "font-greek" ] [ text "Χριστὸς γεννᾶται· δοξάσατε." ]
+                        , text " – "
+                        , text "Christ is born! Glorify Him!"
+                        ]
+                    )
 
                 -- , viewIf model.layoutData.showSpacing (p [ class "text-center" ] [ text "|" ])
                 ]
