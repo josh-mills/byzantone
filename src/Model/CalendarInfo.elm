@@ -3,10 +3,12 @@ module Model.CalendarInfo exposing (CalendarInfo, init)
 import Date exposing (Date)
 import Easter
 import Maybe.Extra
+import Time exposing (Month(..))
 
 
 type alias CalendarInfo =
     { currentDate : Maybe Date
+    , isChristmastide : Bool
     , isEastertide : Bool
     }
 
@@ -14,8 +16,17 @@ type alias CalendarInfo =
 init : Maybe Date -> CalendarInfo
 init currentDate =
     { currentDate = currentDate
+    , isChristmastide = calculateIsChristmastide currentDate
     , isEastertide = calculateIsEastertide currentDate
     }
+
+
+{-| True from December 25 through December 31, inclusive.
+-}
+calculateIsChristmastide : Maybe Date -> Bool
+calculateIsChristmastide =
+    Maybe.Extra.unwrap False
+        (\date -> Date.month date == Dec && Date.day date >= 25)
 
 
 calculateIsEastertide : Maybe Date -> Bool
