@@ -49,6 +49,14 @@
                 };
             }
 
+            /* Local calendar date as YYYY-MM-DD. Avoids toISOString(), which
+            returns the UTC date and can be a day off from the user's local date. */
+            function getLocalIsoDate() {
+                const now = new Date();
+                const pad = (n) => String(n).padStart(2, "0");
+                return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            }
+
             function getViewportInfo() {
                 return {
                     width: window.innerWidth,
@@ -71,7 +79,7 @@
                 flags: {
                     deviceInfo: getDeviceInfo(),
                     viewport: getViewportInfo(),
-                    currentDate: new Date().toISOString(),
+                    currentDate: getLocalIsoDate(),
                     devMode: window.__DEV_MODE__ === true,
                 },
             });
